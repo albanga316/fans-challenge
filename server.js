@@ -32,7 +32,7 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 const displays = new Set(), controls = new Set();
 let lastStatus = { t: 'status', state: 'offline', msg: 'جاري الاتصال…' };
-let lastState = null, lastViewers = null;
+let lastState = null, lastViewers = null, lastAudio = null;
 const out = (set, m) => { const s = JSON.stringify(m); set.forEach(c => c.readyState === 1 && c.send(s)); };
 const status = (state, msg) => { lastStatus = { t: 'status', state, msg }; out(controls, lastStatus); console.log(`[${state}] ${msg}`); };
 const countDisplays = () => out(controls, { t: 'displays', count: displays.size });
@@ -42,6 +42,7 @@ wss.on('connection', (ws, req) => {
   if (role === 'display') {
     displays.add(ws);
     ws.send(JSON.stringify({ t: 'config', pointsPerLike: cfg.pointsPerLike || 1, pointsPerCoin: cfg.pointsPerCoin || 5 }));
+    if (lastAudio) ws.send(JSON.stringify({ t: 'cmd', cmd: 'audio', audio: lastAudio }));
     countDisplays();
     ws.on('message', d => { try { const m = JSON.parse(d); if (m.t === 'state') { lastState = m; out(controls, m); } } catch (_) {} });
     ws.on('close', () => { displays.delete(ws); countDisplays(); });
@@ -53,10 +54,12 @@ wss.on('connection', (ws, req) => {
     ws.send(JSON.stringify({ t: 'displays', count: displays.size }));
     if (lastState) ws.send(JSON.stringify(lastState));
     if (lastViewers) ws.send(JSON.stringify(lastViewers));
+    if (lastAudio) ws.send(JSON.stringify({ t: 'audio', audio: lastAudio }));
     ws.on('message', d => {
       try {
         const m = JSON.parse(d);
-        if (m.t === 'cmd' && ['start', 'close', 'ready'].includes(m.cmd)) { out(displays, { t: 'cmd', cmd: m.cmd, sec: m.sec | 0, min: +m.min || 0 }); console.log('أمر:', m.cmd, m.min ? m.min + ' دقيقة' : '', m.sec ? 'عد ' + m.sec + 's' : ''); }
+        if (m.t === 'cmd' && m.cmd === 'audio' && m.audio) { lastAudio = { music: !!m.audio.music, crowd: !!m.audio.crowd, sfx: !!m.audio.sfx, vol: Math.max(0, Math.min(1, +m.audio.vol || 0)) }; out(displays, { t: 'cmd', cmd: 'audio', audio: lastAudio, test: !!m.test }); out(controls, { t: 'audio', audio: lastAudio }); }
+        else if (m.t === 'cmd' && ['start', 'close', 'ready'].includes(m.cmd)) { out(displays, { t: 'cmd', cmd: m.cmd, sec: m.sec | 0, min: +m.min || 0 }); console.log('أمر:', m.cmd, m.min ? m.min + ' دقيقة' : '', m.sec ? 'عد ' + m.sec + 's' : ''); }
         else if (m.t === 'sim' && m.ev) out(displays, m.ev);
       } catch (_) {}
     });
