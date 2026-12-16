@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#05140e">
 <link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="تحدي الجماهير">
+<link rel="apple-touch-icon" href="icon-192.png">
 <title>تحدي الجماهير</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
@@ -536,6 +541,12 @@ buildRows();
   const upd = () => { b.style.display = (can && !isFs() && !standaloneApp && !STANDALONE) ? 'block' : 'none'; setTimeout(fit, 300); };
   const go = () => { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, {navigationUI:'hide'})?.catch?.(()=>{});
     try { screen.orientation.lock('portrait').catch(()=>{}); } catch(e){} };
+  // الشاشة تظل شغالة وما تطفي أثناء البث (آيفون وأندرويد)
+  let wl = null;
+  const keepAwake = async () => { try { if ('wakeLock' in navigator && !wl) { wl = await navigator.wakeLock.request('screen'); wl.addEventListener('release', () => { wl = null; }); } } catch(e){} };
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  document.addEventListener('click', keepAwake);
+  keepAwake();
   b.onclick = go;
   document.getElementById('stage').addEventListener('click', () => { if (can && !isFs() && !STANDALONE) go(); });
   document.addEventListener('fullscreenchange', upd); document.addEventListener('webkitfullscreenchange', upd);
