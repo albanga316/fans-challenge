@@ -11,7 +11,7 @@
 <style>
   :root{--gold:#ffd34d;--silver:#d9e1ef;--bronze:#e0a16a;--muted:#aab1d6;--card:#ffffff10;--line:#ffffff1f}
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{width:100%;height:100%;overflow:hidden;background:#000;color:#fff;
+  html,body{width:100%;height:100%;overflow:hidden;background:#06130d;color:#fff;
     font-family:"Tajawal","Segoe UI","Noto Kufi Arabic",Tahoma,Arial,sans-serif}
   body.green{background:#00ff00}
   #wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
@@ -467,7 +467,22 @@ function confetti(){
     if(Date.now()<end) requestAnimationFrame(f); else ctx.clearRect(0,0,1080,1920); })();
 }
 
-function fit(){ const s=Math.min(innerWidth/1080, innerHeight/1920); $('stage').style.transform=`scale(${s})`; }
+// يملأ شاشة الجوال كاملة: العرض بالكامل، والطول الزايد يتوزع فوق وتحت بنفس خلفية اللعبة
+const content = document.createElement('div');
+content.id = 'content';
+content.style.cssText = 'position:absolute;left:0;width:1080px;height:1920px;top:0';
+[...$('stage').children].forEach(el => { if (!['over','start','conf'].includes(el.id)) content.appendChild(el); });
+$('stage').prepend(content);
+function fit(){
+  const W = innerWidth, H = innerHeight;
+  const s = Math.min(W/1080, H/1920);
+  const stageH = Math.max(1920, H / s), stageW = Math.max(1080, W / s);
+  const st = $('stage');
+  st.style.height = stageH + 'px'; st.style.width = stageW + 'px';
+  content.style.top = ((stageH - 1920) / 2) + 'px';
+  content.style.left = ((stageW - 1080) / 2) + 'px';
+  st.style.transform = `scale(${s})`;
+}
 addEventListener('resize', fit);
 
 // ================= الاتصال بالسيرفر =================
