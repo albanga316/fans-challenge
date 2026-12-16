@@ -2,7 +2,9 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05140e">
+<link rel="manifest" href="manifest.json">
 <title>تحدي الجماهير</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@500;700;800;900&display=swap" rel="stylesheet">
@@ -143,6 +145,8 @@
   #sgrid span{flex:1;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #sgrid small{font-size:24px;color:#bff5d3}
 
+  #fsBtn{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;font:inherit;font-size:17px;font-weight:800;
+    padding:12px 22px;border:0;border-radius:999px;background:#ffd34d;color:#111;box-shadow:0 6px 20px #000a;display:none}
   #conn{position:absolute;bottom:8px;left:12px;font-size:20px;color:#ffffff66;z-index:30}
 
   /* demo panel (only when opened as a file or with ?demo=1) */
@@ -198,6 +202,7 @@
   <div id="conn"></div>
 </div></div>
 
+<button id="fsBtn">⛶ ملء الشاشة</button>
 <div id="demo">
   <h4>🧪 وضع التجربة</h4>
   <div style="display:flex;gap:6px;align-items:center;margin:3px 0">عد تنازلي <input id="dSec" type="number" min="0" value="10" style="width:70px;font:inherit;padding:6px;border-radius:8px;border:1px solid #555;background:#222;color:#fff"> ثانية</div>
@@ -507,6 +512,20 @@ function localEmit(m){
 }
 
 buildRows();
+// ملء الشاشة على الجوال: زر يختفي بعد الضغط، وأي لمسة على الشاشة تكفي
+{
+  const b = $('fsBtn');
+  const can = document.fullscreenEnabled || document.webkitFullscreenEnabled;
+  const isFs = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const standaloneApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
+  const upd = () => { b.style.display = (can && !isFs() && !standaloneApp && !STANDALONE) ? 'block' : 'none'; setTimeout(fit, 300); };
+  const go = () => { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, {navigationUI:'hide'})?.catch?.(()=>{});
+    try { screen.orientation.lock('portrait').catch(()=>{}); } catch(e){} };
+  b.onclick = go;
+  document.getElementById('stage').addEventListener('click', () => { if (can && !isFs() && !STANDALONE) go(); });
+  document.addEventListener('fullscreenchange', upd); document.addEventListener('webkitfullscreenchange', upd);
+  upd();
+}
 addEventListener('keydown', e=>{ if (!STANDALONE || e.target.tagName==='INPUT') return; if (e.key==='h'||e.key==='H'||e.key==='ا') $('demo').classList.toggle('show'); });
 $('sgrid').innerHTML = CLUBS.map(c=>`<div><b>${c.n}</b><div class="logo">${logoHTML(c,12)}</div><span>${c.name}<br><small id="sf${c.n}"></small></span></div>`).join('');
 fit(); render();
