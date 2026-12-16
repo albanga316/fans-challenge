@@ -16,7 +16,7 @@ const port = +process.env.PORT || cfg.port || 3000;
 // ---------- الصفحات ----------
 const pub = path.join(dir, 'public');
 const TYPES = { '.html':'text/html; charset=utf-8', '.png':'image/png', '.jpg':'image/jpeg', '.jpeg':'image/jpeg',
-                '.webp':'image/webp', '.svg':'image/svg+xml', '.js':'text/javascript' };
+                '.webp':'image/webp', '.svg':'image/svg+xml', '.js':'text/javascript', '.json':'application/manifest+json' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(req.url.split('?')[0]);
   if (p === '/') p = '/index.html';
