@@ -75,6 +75,20 @@
   • للجولة الجاية اضغط "شاشة البداية" (الكل يختار من جديد).
 </div>
 
+<div class="card" id="audioCard">
+  <b>🔊 أجواء الملعب</b> <span style="color:#9fb3a8;font-size:14px">(تشتغل من شاشة اللعبة على الجوال — أصوات من صنع اللعبة، بدون حقوق)</span>
+  <div style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px;font-size:17px">
+    <label><input type="checkbox" id="aMusic" checked> 🥁 طبول الألتراس</label>
+    <label><input type="checkbox" id="aCrowd" checked> 👥 صوت الجمهور</label>
+    <label><input type="checkbox" id="aSfx" checked> 📣 المؤثرات (صافرة، هدايا، احتفال)</label>
+  </div>
+  <div style="display:flex;gap:12px;align-items:center;margin-top:12px;font-size:17px">
+    🔉 الصوت <input type="range" id="aVol" min="0" max="100" value="80" style="flex:1"> <span id="aVolTxt">80%</span>
+    <button id="aTest" style="font-size:15px;padding:8px 14px;background:#2d6cdf">🔔 اختبار</button>
+  </div>
+  <div class="hint">على الجوال لازم تلمس شاشة اللعبة مرة وحدة عشان يشتغل الصوت (الجوالات تمنع الصوت التلقائي).</div>
+</div>
+
 <div class="card"><table id="tbl"></table></div>
 
 <div class="card">
@@ -107,6 +121,7 @@ function connect(){
     if (m.t==='status'){ dot($('dTik'), m.state==='connected'?'ok':'bad'); $('tTik').textContent = m.msg; }
     else if (m.t==='displays'){ dot($('dDisp'), m.count? 'ok':'bad'); $('tDisp').textContent = m.count ? `شاشة اللعبة مفتوحة (${m.count})` : 'شاشة اللعبة غير مفتوحة!'; }
     else if (m.t==='state'){ state = m; draw(); }
+    else if (m.t==='audio'){ const a=m.audio; $('aMusic').checked=a.music; $('aCrowd').checked=a.crowd; $('aSfx').checked=a.sfx; $('aVol').value=Math.round(a.vol*100); $('aVolTxt').textContent=$('aVol').value+'%'; }
     else if (m.t==='viewers'){ $('viewers').textContent = m.count.toLocaleString('en'); }
   };
   ws.onclose = () => { dot($('dTik'),'bad'); $('tTik').textContent='السيرفر مقفل — شغّل start.bat'; setTimeout(connect, 3000); };
@@ -154,6 +169,11 @@ $('sc').onclick = () => send({t:'sim', ev:{t:'chat', ...me(), text:$('c').value}
 $('sl').onclick = () => send({t:'sim', ev:{t:'like', ...me(), count:50}});
 $('sg').onclick = () => send({t:'sim', ev:{t:'gift', ...me(), coins:1, giftName:'وردة'}});
 $('sj').onclick = () => send({t:'sim', ev:{t:'join', ...me()}});
+const sendAudio = (test) => send({t:'cmd', cmd:'audio', test: !!test, audio:{ music:$('aMusic').checked, crowd:$('aCrowd').checked, sfx:$('aSfx').checked, vol:+$('aVol').value/100 }});
+['aMusic','aCrowd','aSfx'].forEach(id => $(id).onchange = () => sendAudio());
+$('aVol').oninput = () => { $('aVolTxt').textContent = $('aVol').value + '%'; };
+$('aVol').onchange = () => sendAudio();
+$('aTest').onclick = () => sendAudio(true);
 connect();
 </script>
 </body>

@@ -305,6 +305,7 @@ function onGift(id, name, coins, giftName){
   const n = S.viewers[id]; if (!n) return;
   const pts = Math.max(1, coins|0) * CFG.pointsPerCoin;
   S.points[n] += pts;
+  AU.cheer(Math.max(1, coins|0));
   toast(`🎁 ${esc(name)} دعم ${BY_N[n].name} بـ ${esc(giftName||'هدية')} <span style="color:var(--gold)">+${pts.toLocaleString('en')}</span>`);
   flash(n);
   dirty = true; queueRender();
@@ -325,17 +326,18 @@ function cmd(c, arg, mins){
   } else if (c === 'close'){
     if (S.phase !== 'open') return;
     S.phase = 'closed'; S.endAt = Date.now(); showOver();
+    AU.whistle(3); setTimeout(()=>{ AU.roar(4, 1.3); AU.horn(); AU.applause(5); }, 1300);
   }
   dirty = true; render();
 }
-function beginRound(){ clearInterval(cdTimer); S.phase='open'; S.startAt=Date.now(); dirty=true; render(); }
+function beginRound(){ if (S.phase !== 'countdown') { AU.whistle(1, true); AU.roar(2, 0.8); } clearInterval(cdTimer); S.phase='open'; S.startAt=Date.now(); dirty=true; render(); }
 function runCountdown(){
   clearInterval(cdTimer);
   let last = -1;
   const step = ()=>{
     const left = Math.ceil((S.cdEnd - Date.now())/1000);
-    if (left <= 0){ $('cd').textContent='انطلق!'; $('cd').style.fontSize='220px'; setTimeout(()=>{ $('cd').style.fontSize=''; beginRound(); }, 900); clearInterval(cdTimer); return; }
-    if (left !== last){ last = left; const e=$('cd'); e.textContent = left>59 ? Math.floor(left/60)+':'+String(left%60).padStart(2,'0') : left; e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); }
+    if (left <= 0){ AU.whistle(1, true); AU.roar(2.5, 1); $('cd').textContent='انطلق!'; $('cd').style.fontSize='220px'; setTimeout(()=>{ $('cd').style.fontSize=''; beginRound(); }, 900); clearInterval(cdTimer); return; }
+    if (left !== last){ last = left; if (left <= 10) AU.beep(left <= 3); const e=$('cd'); e.textContent = left>59 ? Math.floor(left/60)+':'+String(left%60).padStart(2,'0') : left; e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); }
   };
   step(); cdTimer = setInterval(step, 200);
 }
@@ -350,7 +352,7 @@ function tickClock(){
     $('clock').textContent = '⏳ ' + mmss(left + 999);
     pill.classList.toggle('late', left <= 60000);
     const sec = Math.ceil(left/1000);
-    if (sec <= 10){ ec.style.display='block'; if (sec!==lastEnd){ lastEnd=sec; ec.innerHTML='<span class="tick">'+sec+'</span>'; } }
+    if (sec <= 10){ ec.style.display='block'; if (sec!==lastEnd){ lastEnd=sec; AU.beep(sec <= 3); ec.innerHTML='<span class="tick">'+sec+'</span>'; } }
     else ec.style.display='none';
   } else {
     pill.classList.remove('late'); ec.style.display='none';
@@ -359,6 +361,156 @@ function tickClock(){
 }
 setInterval(tickClock, 250);
 const standings = () => CLUBS.slice().sort((a,b)=> S.points[b.n]-S.points[a.n] || a.n-b.n);
+
+// ================= أجواء الملعب (أصوات تتولد داخل اللعبة — بدون ملفات وبدون حقوق) =================
+const AU = (() => {
+  const S = { music: true, crowd: true, sfx: true, vol: 0.8 };
+  try { Object.assign(S, JSON.parse(localStorage.getItem('fans_audio') || '{}')); } catch (e) {}
+  let ctx = null, master, gMusic, gCrowd, gSfx, noiseBuf, crowdBoost, started = false;
+  let nextT = 0, step = 0, schedTimer = null;
+  const BPM = 124, STEP = 60 / BPM / 4;
+
+  function init() {
+    if (ctx) return true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    master = ctx.createGain(); master.connect(ctx.destination);
+    const comp = ctx.createDynamicsCompressor(); comp.connect(master);
+    gMusic = ctx.createGain(); gMusic.connect(comp);
+    gCrowd = ctx.createGain(); gCrowd.connect(comp);
+    gSfx = ctx.createGain(); gSfx.connect(comp);
+    noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    apply();
+    return true;
+  }
+  function apply() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    master.gain.setTargetAtTime(S.vol, t, 0.05);
+    gMusic.gain.setTargetAtTime(S.music ? 0.5 : 0, t, 0.1);
+    gCrowd.gain.setTargetAtTime(S.crowd ? 0.32 : 0, t, 0.2);
+    gSfx.gain.setTargetAtTime(S.sfx ? 0.9 : 0, t, 0.05);
+  }
+  const running = () => ctx && ctx.state === 'running';
+  function unlock() {
+    if (!init()) return;
+    if (ctx.state !== 'running') ctx.resume();
+    if (!started) { started = true; startCrowd(); startMusic(); }
+    setTimeout(updHint, 300);
+  }
+  function set(o) {
+    Object.assign(S, o || {});
+    try { localStorage.setItem('fans_audio', JSON.stringify(S)); } catch (e) {}
+    apply(); updHint();
+  }
+
+  // ---------- مكونات ----------
+  function noise(when, dur, type, freq, q, peak, attack, dest) {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, when);
+    g.gain.exponentialRampToValueAtTime(peak, when + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    src.connect(f).connect(g).connect(dest);
+    src.start(when, Math.random()); src.stop(when + dur + 0.05);
+  }
+  function tone(when, dur, type, f0, f1, peak, dest) {
+    const o = ctx.createOscillator(); o.type = type;
+    o.frequency.setValueAtTime(f0, when); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + dur);
+    const g = ctx.createGain(); g.gain.setValueAtTime(peak, when); g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
+    o.connect(g).connect(dest); o.start(when); o.stop(when + dur + 0.02);
+  }
+
+  // ---------- جمهور الخلفية ----------
+  function startCrowd() {
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.6;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600;
+    const g = ctx.createGain(); g.gain.value = 0.5;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.17; const lg = ctx.createGain(); lg.gain.value = 0.18;
+    lfo.connect(lg).connect(g.gain); lfo.start();
+    crowdBoost = ctx.createGain(); crowdBoost.gain.value = 1;
+    src.connect(bp).connect(lp).connect(g).connect(crowdBoost).connect(gCrowd); src.start();
+    // موجات "أووه" عشوائية من الجمهور
+    const wave = () => { if (running() && S.crowd) swell(0.6 + Math.random() * 0.6, 1.5 + Math.random() * 2); setTimeout(wave, 5000 + Math.random() * 7000); };
+    setTimeout(wave, 4000);
+  }
+  function swell(level, dur) {
+    if (!crowdBoost) return;
+    const t = ctx.currentTime, p = crowdBoost.gain;
+    p.cancelScheduledValues(t); p.setValueAtTime(p.value, t);
+    p.linearRampToValueAtTime(1 + level, t + dur * 0.35); p.linearRampToValueAtTime(1, t + dur);
+  }
+
+  // ---------- طبول الألتراس (موسيقى الخلفية) ----------
+  // نمط 16 خطوة: طبل كبير، طبل صغير، تصفيق، وصنج خفيف
+  const KICK = [1,0,0,0, 1,0,0,0, 1,0,1,0, 1,0,0,0];
+  const TOM  = [0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,1,1];
+  const CLAP = [0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0];
+  const HAT  = [1,0,1,0, 1,0,1,0, 1,0,1,0, 1,0,1,1];
+  function startMusic() {
+    nextT = ctx.currentTime + 0.1; step = 0;
+    schedTimer = setInterval(() => {
+      if (!running()) return;
+      while (nextT < ctx.currentTime + 0.15) {
+        const bar = Math.floor(step / 16) % 4, s = step % 16;
+        if (KICK[s]) tone(nextT, 0.22, 'sine', 150, 42, 0.9, gMusic);
+        if (TOM[s] || (bar === 3 && s >= 12)) tone(nextT, 0.16, 'triangle', 230, 120, 0.45, gMusic);
+        if (CLAP[s]) { noise(nextT, 0.13, 'bandpass', 1700, 0.9, 0.55, 0.004, gMusic); noise(nextT + 0.012, 0.1, 'bandpass', 2200, 1, 0.35, 0.004, gMusic); }
+        if (HAT[s]) noise(nextT, 0.04, 'highpass', 7500, 0.7, 0.12, 0.002, gMusic);
+        nextT += STEP; step++;
+      }
+    }, 25);
+  }
+
+  // ---------- مؤثرات ----------
+  function whistle(blows = 1, long = false) {
+    if (!running()) return;
+    let t = ctx.currentTime + 0.02;
+    for (let i = 0; i < blows; i++) {
+      const dur = long ? 0.9 : 0.28;
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 2950;
+      const vib = ctx.createOscillator(); vib.frequency.value = 38; const vg = ctx.createGain(); vg.gain.value = 140;
+      vib.connect(vg).connect(o.frequency);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.35, t + 0.02);
+      g.gain.setValueAtTime(0.35, t + dur - 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      o.connect(g).connect(gSfx); o.start(t); vib.start(t); o.stop(t + dur + 0.02); vib.stop(t + dur + 0.02);
+      t += dur + 0.12;
+    }
+  }
+  function beep(high) { if (running()) tone(ctx.currentTime + 0.01, 0.16, 'square', high ? 1320 : 880, 0, 0.12, gSfx); }
+  function roar(dur = 2.5, amt = 1) {
+    if (!running()) return;
+    const t = ctx.currentTime + 0.02;
+    noise(t, dur, 'bandpass', 700, 0.7, 0.55 * amt, dur * 0.25, gSfx);
+    noise(t, dur * 0.9, 'bandpass', 1500, 0.9, 0.3 * amt, dur * 0.3, gSfx);
+    swell(1.2 * amt, dur);
+  }
+  function horn() {
+    if (!running()) return;
+    const t = ctx.currentTime + 0.02;
+    [233, 466, 349].forEach((f, i) => {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.12 - i * 0.03, t + 0.05);
+      g.gain.setValueAtTime(0.12 - i * 0.03, t + 1.0); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+      o.connect(lp).connect(g).connect(gSfx); o.start(t); o.stop(t + 1.35);
+    });
+  }
+  function applause(dur = 3.5) {
+    if (!running()) return;
+    const t0 = ctx.currentTime + 0.05;
+    for (let i = 0; i < 90; i++) { const t = t0 + Math.random() * dur; noise(t, 0.05 + Math.random() * 0.05, 'bandpass', 1500 + Math.random() * 1500, 1.2, 0.12 + Math.random() * 0.1, 0.003, gSfx); }
+  }
+  function cheer(size) { if (size >= 100) { roar(3.2, 1.2); horn(); } else if (size >= 10) roar(1.8, 0.8); else roar(1.0, 0.45); }
+
+  // ---------- زر تفعيل الصوت على الجوال ----------
+  function updHint() { if (window.__updBtn) window.__updBtn(); }
+  const wantsSound = () => S.music || S.crowd || S.sfx;
+  return { S, unlock, set, running, wantsSound, whistle, beep, roar, horn, applause, cheer };
+})();
 
 // ================= الرسم =================
 const $ = id => document.getElementById(id);
@@ -408,6 +560,8 @@ function render(){
     el.querySelector('.fans').textContent = S.fans[c.n] ? fansTxt(S.fans[c.n]) : '';
   });
   // المنصة: نعيد بناء الشعارات فقط إذا تغيّر الترتيب
+  if (S.phase==='open' && S.points[st[0].n] > 0 && window.__leader !== st[0].n){ if (window.__leader) AU.roar(1.6, 0.7); window.__leader = st[0].n; }
+  if (S.phase!=='open') window.__leader = null;
   const key = st.slice(0,3).map(c=>c.n+':'+(S.points[c.n]>0)).join(',');
   if (key !== podCache){
     podCache = key;
@@ -509,6 +663,7 @@ function connect(){
     else if (m.t==='like') onLike(m.id, m.name, m.count);
     else if (m.t==='gift') onGift(m.id, m.name, m.coins, m.giftName);
     else if (m.t==='join') onJoin(m.id);
+    else if (m.t==='cmd' && m.cmd==='audio') { AU.set(m.audio); if (m.test) { AU.whistle(1); setTimeout(()=>AU.cheer(100), 500); } }
     else if (m.t==='cmd') cmd(m.cmd, m.sec, m.min);
   };
   ws.onclose = ()=>{ $('conn').textContent='• غير متصل بالسيرفر'; setTimeout(connect, 3000); };
@@ -538,7 +693,15 @@ buildRows();
   const can = document.fullscreenEnabled || document.webkitFullscreenEnabled;
   const isFs = () => document.fullscreenElement || document.webkitFullscreenElement;
   const standaloneApp = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
-  const upd = () => { b.style.display = (can && !isFs() && !standaloneApp && !STANDALONE) ? 'block' : 'none'; setTimeout(fit, 300); };
+  const upd = () => {
+    const needFs = can && !isFs() && !standaloneApp && !STANDALONE;
+    const needSnd = AU.wantsSound() && !AU.running();
+    b.textContent = needFs && needSnd ? '⛶ ملء الشاشة + 🔊 الصوت' : needFs ? '⛶ ملء الشاشة' : '🔊 اضغط لتشغيل الصوت';
+    b.style.display = (needFs || needSnd) ? 'block' : 'none';
+    setTimeout(fit, 300);
+  };
+  window.__updBtn = upd;
+  ['click','touchend','keydown'].forEach(ev => document.addEventListener(ev, () => AU.unlock(), { passive: true }));
   const go = () => { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el, {navigationUI:'hide'})?.catch?.(()=>{});
     try { screen.orientation.lock('portrait').catch(()=>{}); } catch(e){} };
   // الشاشة تظل شغالة وما تطفي أثناء البث (آيفون وأندرويد)
@@ -547,8 +710,8 @@ buildRows();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
   document.addEventListener('click', keepAwake);
   keepAwake();
-  b.onclick = go;
-  document.getElementById('stage').addEventListener('click', () => { if (can && !isFs() && !STANDALONE) go(); });
+  b.onclick = () => { AU.unlock(); if (can && !isFs() && !standaloneApp) go(); setTimeout(upd, 400); };
+  document.getElementById('stage').addEventListener('click', () => { if (can && !isFs() && !standaloneApp && !STANDALONE) go(); setTimeout(upd, 400); });
   document.addEventListener('fullscreenchange', upd); document.addEventListener('webkitfullscreenchange', upd);
   upd();
 }
