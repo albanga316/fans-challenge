@@ -60,7 +60,7 @@ wss.on('connection', (ws, req) => {
         const m = JSON.parse(d);
         if (m.t === 'cmd' && m.cmd === 'audio' && m.audio) { lastAudio = { music: !!m.audio.music, crowd: !!m.audio.crowd, sfx: !!m.audio.sfx, vol: Math.max(0, Math.min(1, +m.audio.vol || 0)) }; out(displays, { t: 'cmd', cmd: 'audio', audio: lastAudio, test: !!m.test }); out(controls, { t: 'audio', audio: lastAudio }); }
         else if (m.t === 'cmd' && m.cmd === 'clubs' && Array.isArray(m.clubs)) { out(displays, { t: 'cmd', cmd: 'clubs', clubs: m.clubs.map(Number).filter(n => n >= 1 && n <= 12).slice(0, 12) }); console.log('أندية الجولة:', m.clubs.join(',')); }
-        else if (m.t === 'cmd' && ['start', 'close', 'ready'].includes(m.cmd)) { out(displays, { t: 'cmd', cmd: m.cmd, sec: m.sec | 0, min: +m.min || 0 }); console.log('أمر:', m.cmd, m.min ? m.min + ' دقيقة' : '', m.sec ? 'عد ' + m.sec + 's' : ''); }
+        else if (m.t === 'cmd' && ['start', 'close', 'ready'].includes(m.cmd)) { out(displays, { t: 'cmd', cmd: m.cmd, sec: Math.max(0, Math.min(3600, m.sec | 0)), min: +m.min || 0 }); console.log('أمر:', m.cmd, m.min ? m.min + ' دقيقة' : '', m.sec ? 'عد ' + m.sec + 's' : ''); }
         else if (m.t === 'sim' && m.ev) out(displays, m.ev);
       } catch (_) {}
     });
