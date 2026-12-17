@@ -368,7 +368,7 @@ function cmd(c, arg, mins){
     if (S.phase === 'closed') zero();
     hideOver();
     S.dur = Math.max(0, Math.min(600, +mins||0)) * 60000;   // 0 = بدون وقت
-    const sec = Math.max(0, Math.min(600, arg|0));
+    const sec = Math.max(0, Math.min(3600, arg|0));
     if (sec > 0){ S.phase='countdown'; S.cdEnd = Date.now() + sec*1000; runCountdown(); }
     else beginRound();
   } else if (c === 'close'){
@@ -385,7 +385,7 @@ function runCountdown(){
   const step = ()=>{
     const left = Math.ceil((S.cdEnd - Date.now())/1000);
     if (left <= 0){ AU.whistle(1, true); AU.roar(2.5, 1); $('cd').textContent='انطلق!'; $('cd').style.fontSize='220px'; setTimeout(()=>{ $('cd').style.fontSize=''; beginRound(); }, 900); clearInterval(cdTimer); return; }
-    if (left !== last){ last = left; if (left <= 10) AU.beep(left <= 3); const e=$('cd'); e.textContent = left>59 ? Math.floor(left/60)+':'+String(left%60).padStart(2,'0') : left; e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); }
+    if (left !== last){ last = left; if (left <= 10) AU.beep(left <= 3); const e=$('cd'); e.textContent = left>59 ? Math.floor(left/60)+':'+String(left%60).padStart(2,'0') : left; e.style.fontSize = left>599 ? '230px' : left>59 ? '290px' : ''; e.classList.remove('tick'); void e.offsetWidth; e.classList.add('tick'); }
   };
   step(); cdTimer = setInterval(step, 200);
 }

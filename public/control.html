@@ -75,10 +75,14 @@
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:18px">
     ⏳ عد تنازلي قبل البداية:
     <span class="chips" id="secChips">
-      <button data-s="0">بدون</button><button data-s="5">5 ث</button><button data-s="10" class="on">10 ث</button>
-      <button data-s="30">30 ث</button><button data-s="60">دقيقة</button>
+      <button data-s="0">بدون</button><button data-s="10" class="on">10 ث</button><button data-s="30">30 ث</button>
+      <button data-s="60">1 د</button><button data-s="300">5 د</button><button data-s="600">10 د</button>
+      <button data-s="900">15 د</button><button data-s="1800">30 د</button><button data-s="3600">ساعة</button>
     </span>
-    <input id="sec" type="number" min="0" max="600" value="10" style="width:80px"> ثانية
+    <input id="sec" type="hidden" value="10">
+    <input id="cdM" type="number" min="0" max="60" value="0" style="width:70px"> دقيقة
+    <input id="cdS" type="number" min="0" max="59" value="10" style="width:70px"> ثانية
+    <span style="font-size:14px;opacity:.7">(أقصى شي ساعة)</span>
   </div>
   <div class="btns">
     <button id="start">▶️ ابدأ الجولة</button>
@@ -159,12 +163,22 @@ function chips(box, input, key){
   $(input).oninput = ()=> bs.forEach(x=>x.classList.toggle('on', x.dataset[key]===$(input).value));
 }
 chips('secChips','sec','s'); chips('minChips','min','m');
+// العد التنازلي: دقائق + ثواني (حد أقصى ساعة)
+(function(){
+  const bs=document.querySelectorAll('#secChips button');
+  const mark=()=>bs.forEach(x=>x.classList.toggle('on', x.dataset.s===$('sec').value));
+  const fromSec=()=>{ const t=+$('sec').value||0; $('cdM').value=Math.floor(t/60); $('cdS').value=t%60; };
+  const toSec=()=>{ let m=Math.max(0,Math.floor(+$('cdM').value||0)), x=Math.max(0,Math.floor(+$('cdS').value||0)); let t=Math.min(3600, m*60+x); $('sec').value=t; mark(); };
+  bs.forEach(b=>b.addEventListener('click', fromSec));
+  $('cdM').oninput=toSec; $('cdS').oninput=toSec;
+  $('cdM').onchange=$('cdS').onchange=()=>{ toSec(); fromSec(); };
+})();
 $('start').onclick = () => send({t:'cmd', cmd:'start', sec: +$('sec').value||0, min: +$('min').value||0});
 $('close').onclick = () => send({t:'cmd', cmd:'close'});
 $('ready').onclick = () => { if (state && state.phase==='open' && !confirm('الجولة مفتوحة. ترجع لشاشة البداية وتلغي الجولة؟')) return; send({t:'cmd', cmd:'ready'}); };
 const mmss = ms => { const t=Math.max(0,Math.floor(ms/1000)); const m=Math.floor(t/60), x=t%60; return String(m).padStart(2,'0')+':'+String(x).padStart(2,'0'); };
 setInterval(()=>{ if(!state) return;
-  $('clock').textContent = state.phase==='open' ? (state.dur ? 'باقي '+mmss(state.startAt+state.dur-Date.now()+999) : mmss(Date.now()-state.startAt)) : state.phase==='countdown' ? 'يبدأ بعد '+Math.max(0,Math.ceil((state.cdEnd-Date.now())/1000))+' ث' : state.phase==='closed' && state.startAt ? mmss(state.endAt-state.startAt) : '—'; }, 300);
+  $('clock').textContent = state.phase==='open' ? (state.dur ? 'باقي '+mmss(state.startAt+state.dur-Date.now()+999) : mmss(Date.now()-state.startAt)) : state.phase==='countdown' ? 'يبدأ بعد '+mmss(state.cdEnd-Date.now()+999) : state.phase==='closed' && state.startAt ? mmss(state.endAt-state.startAt) : '—'; }, 300);
 
 // أدوات التجربة
 const FAKE = ['ابو فهد','نوره','Ahmed_99','سلطان','m7md','ريم','khalid.x','ابو سعود','Sara','عبدالله','yousef','لولو','fahad_k','منيرة','Omar','حمد','Laila','بدر','Noor','زياد'];
