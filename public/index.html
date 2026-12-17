@@ -123,6 +123,15 @@
   #over .meta{margin-top:60px;display:flex;flex-direction:column;gap:14px;font-size:40px;font-weight:700;color:#e6eef8}
   #over .meta div{background:#ffffff14;border:2px solid #ffffff24;border-radius:999px;padding:12px 40px}
   #over .sub{font-size:30px;color:var(--muted);margin-top:50px}
+  #winFans{display:none;width:960px;margin-top:34px;background:#00000040;border:2px solid #ffd34d55;border-radius:36px;padding:22px 30px 26px}
+  #winFans .ft{font-size:38px;font-weight:900;color:var(--gold);margin-bottom:14px}
+  #winFans .fl{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:column;grid-template-rows:repeat(5,auto);gap:10px 22px;direction:rtl}
+  #winFans .fr{display:flex;align-items:center;gap:12px;background:#ffffff12;border-radius:999px;padding:8px 18px;font-size:30px;font-weight:800;min-width:0}
+  #winFans .fr i{font-style:normal;width:46px;text-align:center;flex:none}
+  #winFans .fr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+  #winFans .fr b{color:var(--gold);flex:none;font-size:26px;direction:ltr}
+  #over.withFans .ptop{margin-bottom:28px} #over.withFans .logo{width:300px;height:300px}
+  #over.withFans h1{font-size:118px;margin-top:22px} #over.withFans .meta{margin-top:34px} #over.withFans .sub{margin-top:24px}
   /* end countdown + time warning */
   #endcd{position:absolute;top:654px;left:36px;right:36px;height:212px;line-height:212px;border-radius:28px;background:#1a0606;border:4px solid #ff4d4d;text-align:center;z-index:12;font-size:170px;font-weight:900;color:#ff4d4d;
     text-shadow:0 0 40px #ff4d4daa;pointer-events:none;display:none}
@@ -215,6 +224,7 @@
     <div class="champ">🏆 بطل الجولة</div>
     <div class="logo" id="winLogo"></div>
     <h1 id="winName"></h1><h2 id="winPts"></h2>
+    <div id="winFans"></div>
     <div class="meta"><div id="winDate"></div></div>
     <div class="sub" id="winDur"></div>
   </div>
@@ -275,8 +285,17 @@ let S = { phase:'ready', startAt:0, endAt:0, cdEnd:0, dur:0, points:{}, fans:{},
 CLUBS.forEach(c=>{ S.points[c.n]=0; S.fans[c.n]=0; });
 try { const saved = JSON.parse(localStorage.getItem('fans_state')||'null'); if (saved && saved.points) S = saved; } catch(e){}
 if (S.phase==='idle') S.phase='ready';
+if (!S.contrib || typeof S.contrib!=='object') S.contrib = {};   // '<نادي>|<id>' -> {name, pts}  مساهمة كل مشجع
 if (!Array.isArray(S.active) || S.active.length < 2) S.active = CLUBS.map(c=>c.n);
 const isActive = n => S.active.includes(n);
+function credit(id, name, n, pts){
+  const k = n + '|' + id, c = S.contrib[k] || (S.contrib[k] = {name: name || 'مشجع', pts: 0});
+  if (name) c.name = name; c.pts += pts;
+}
+function topFans(n, k){
+  return Object.entries(S.contrib).filter(([key,c])=> key.split('|')[0]==String(n) && c.pts>0)
+    .map(([,c])=>c).sort((a,b)=>b.pts-a.pts).slice(0, k||10);
+}
 if (S.phase==='countdown' && S.cdEnd < Date.now()) { S.phase='open'; S.startAt = S.cdEnd; }
 let dirty = false;
 setInterval(()=>{ if(dirty){ dirty=false; try{ localStorage.setItem('fans_state', JSON.stringify(S)); }catch(e){} } }, 2000);
@@ -342,7 +361,7 @@ function onShare(id, name){
   const now = Date.now(), L = shareLog[id] || { n: 0, t: 0 };
   if (L.n >= CFG.sharesPerRound || now - L.t < CFG.shareCooldown) return;
   L.n++; L.t = now; shareLog[id] = L;
-  S.points[n] += CFG.pointsPerShare;
+  S.points[n] += CFG.pointsPerShare; credit(id, name, n, CFG.pointsPerShare);
   toast(`📤 ${esc(name)} شارك البث لـ ${BY_N[n].name} <span style="color:var(--gold)">+${CFG.pointsPerShare}</span>`);
   AU.cheer(20); flash(n);
   dirty = true; queueRender();
@@ -357,20 +376,21 @@ function onJoin(id){                          // دخل البث من جديد �
 function onLike(id, name, count){
   if (S.phase !== 'open') return;
   const n = S.viewers[id]; if (!n) return;
-  S.points[n] += Math.max(1, count|0) * CFG.pointsPerLike;
+  const lp = Math.max(1, count|0) * CFG.pointsPerLike;
+  S.points[n] += lp; credit(id, name, n, lp);
   dirty = true; queueRender();
 }
 function onGift(id, name, coins, giftName, count){
   if (S.phase !== 'open') return;
   const n = S.viewers[id]; if (!n) return;
   const pts = Math.max(1, coins|0) * CFG.pointsPerCoin;   // قيمة الهدية بالعملات × 50
-  S.points[n] += pts;
+  S.points[n] += pts; credit(id, name, n, pts);
   AU.cheer(Math.max(1, coins|0));
   toast(`🎁 ${esc(name)} دعم ${BY_N[n].name} بـ ${esc(giftName||'هدية')} <span style="color:var(--gold)">+${pts.toLocaleString('en')}</span>`);
   flash(n);
   dirty = true; queueRender();
 }
-function zero(){ shareLog = {}; S.viewers = {}; CLUBS.forEach(k=>{ S.points[k.n]=0; S.fans[k.n]=0; }); }
+function zero(){ shareLog = {}; S.viewers = {}; S.contrib = {}; CLUBS.forEach(k=>{ S.points[k.n]=0; S.fans[k.n]=0; }); }
 let cdTimer = null;
 function setClubs(list){
   const valid = [...new Set((list||[]).map(Number).filter(n=>BY_N[n]))].sort((a,b)=>a-b);
@@ -686,6 +706,12 @@ function showOver(silent){
     $('winPts').textContent = `${fmt(S.points[w.n])} نقطة 🎉`;
     if (!silent) confetti();
   }
+  const tf = S.points[w.n] > 0 ? topFans(w.n, 10) : [];
+  const medal = ['🥇','🥈','🥉'];
+  $('winFans').innerHTML = tf.length ? `<div class="ft">⭐ أبطال الجمهور</div><div class="fl">${tf.map((f,i)=>
+    `<div class="fr"><i>${medal[i]||(i+1)}</i><span>${esc(f.name)}</span><b>${fmt(f.pts)}</b></div>`).join('')}</div>` : '';
+  $('winFans').style.display = tf.length ? 'block' : 'none';
+  $('over').classList.toggle('withFans', tf.length > 0);
   const d = new Date(S.endAt || Date.now());
   const fmtD = (loc, o) => { try { return new Intl.DateTimeFormat(loc, o).format(d); } catch(e){ return ''; } };
   $('winDate').textContent = '📅 ' + fmtD('ar-SA-u-ca-gregory-nu-latn', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
