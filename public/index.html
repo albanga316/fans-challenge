@@ -201,7 +201,7 @@
   <div id="joins"></div>
   <div id="rules"><h3>📋 قواعد اللعبة</h3><ol>
     <li><b>1</b>اكتب رقم ناديك في التعليقات</li>
-    <li><b>2</b>اللايك بنقطة • 🎁 الهدايا بـ 500 • 📤 المشاركة بـ 100</li>
+    <li><b>2</b>اللايك بنقطة • 🎁 الهدية = قيمتها × 50 • 📤 المشاركة بـ 100</li>
     <li><b>3</b>لا تستطيع تغيير النادي إلا إذا طلعت من البث</li>
   </ol></div>
 
@@ -262,7 +262,7 @@ const BY_N = Object.fromEntries(CLUBS.map(c=>[c.n,c]));
 
 // ================= الإعدادات =================
 const qs = new URLSearchParams(location.search);
-const CFG = { pointsPerLike: 1, pointsPerCoin: 5, pointsPerShare: 100, pointsPerGift: 500, shareCooldown: 60000, sharesPerRound: 3 };
+const CFG = { pointsPerLike: 1, pointsPerCoin: 50, pointsPerShare: 100, pointsPerGift: 500, shareCooldown: 60000, sharesPerRound: 3 };
 if (qs.get('bg') === 'green') document.body.classList.add('green');
 const STANDALONE = location.protocol === 'file:' || qs.has('demo') || /claude/.test(location.hostname);
 
@@ -341,7 +341,7 @@ function onLike(id, name, count){
 function onGift(id, name, coins, giftName, count){
   if (S.phase !== 'open') return;
   const n = S.viewers[id]; if (!n) return;
-  const pts = Math.max(1, count|0) * CFG.pointsPerGift;   // كل هدية بـ 500 نقطة (السلسلة تنحسب بعدد الهدايا)
+  const pts = Math.max(1, coins|0) * CFG.pointsPerCoin;   // قيمة الهدية بالعملات × 50
   S.points[n] += pts;
   AU.cheer(Math.max(1, coins|0));
   toast(`🎁 ${esc(name)} دعم ${BY_N[n].name} بـ ${esc(giftName||'هدية')} <span style="color:var(--gold)">+${pts.toLocaleString('en')}</span>`);
