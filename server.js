@@ -41,7 +41,7 @@ wss.on('connection', (ws, req) => {
   const role = new URL(req.url, 'http://x').searchParams.get('role');
   if (role === 'display') {
     displays.add(ws);
-    ws.send(JSON.stringify({ t: 'config', pointsPerLike: cfg.pointsPerLike || 1, pointsPerCoin: cfg.pointsPerCoin || 5, pointsPerShare: cfg.pointsPerShare || 100, pointsPerGift: cfg.pointsPerGift || 500 }));
+    ws.send(JSON.stringify({ t: 'config', pointsPerLike: cfg.pointsPerLike || 1, pointsPerCoin: cfg.pointsPerCoin || 50, pointsPerShare: cfg.pointsPerShare || 100, pointsPerGift: cfg.pointsPerGift || 500 }));
     if (lastAudio) ws.send(JSON.stringify({ t: 'cmd', cmd: 'audio', audio: lastAudio }));
     countDisplays();
     ws.on('message', d => { try { const m = JSON.parse(d); if (m.t === 'state') { lastState = m; out(controls, m); } } catch (_) {} });
