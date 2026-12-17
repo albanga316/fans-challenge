@@ -201,7 +201,7 @@
   <div id="joins"></div>
   <div id="rules"><h3>📋 قواعد اللعبة</h3><ol>
     <li><b>1</b>اكتب رقم ناديك في التعليقات</li>
-    <li><b>2</b>اللايك بنقطة • الهدايا بقيمتها • 📤 المشاركة بـ 100</li>
+    <li><b>2</b>اللايك بنقطة • 🎁 الهدايا بـ 500 • 📤 المشاركة بـ 100</li>
     <li><b>3</b>لا تستطيع تغيير النادي إلا إذا طلعت من البث</li>
   </ol></div>
 
@@ -262,7 +262,7 @@ const BY_N = Object.fromEntries(CLUBS.map(c=>[c.n,c]));
 
 // ================= الإعدادات =================
 const qs = new URLSearchParams(location.search);
-const CFG = { pointsPerLike: 1, pointsPerCoin: 5, pointsPerShare: 100, shareCooldown: 60000, sharesPerRound: 3 };
+const CFG = { pointsPerLike: 1, pointsPerCoin: 5, pointsPerShare: 100, pointsPerGift: 500, shareCooldown: 60000, sharesPerRound: 3 };
 if (qs.get('bg') === 'green') document.body.classList.add('green');
 const STANDALONE = location.protocol === 'file:' || qs.has('demo') || /claude/.test(location.hostname);
 
@@ -338,10 +338,10 @@ function onLike(id, name, count){
   S.points[n] += Math.max(1, count|0) * CFG.pointsPerLike;
   dirty = true; queueRender();
 }
-function onGift(id, name, coins, giftName){
+function onGift(id, name, coins, giftName, count){
   if (S.phase !== 'open') return;
   const n = S.viewers[id]; if (!n) return;
-  const pts = Math.max(1, coins|0) * CFG.pointsPerCoin;
+  const pts = Math.max(1, count|0) * CFG.pointsPerGift;   // كل هدية بـ 500 نقطة (السلسلة تنحسب بعدد الهدايا)
   S.points[n] += pts;
   AU.cheer(Math.max(1, coins|0));
   toast(`🎁 ${esc(name)} دعم ${BY_N[n].name} بـ ${esc(giftName||'هدية')} <span style="color:var(--gold)">+${pts.toLocaleString('en')}</span>`);
@@ -714,10 +714,10 @@ function connect(){
   ws.onopen = ()=>{ $('conn').textContent=''; sendState(); };
   ws.onmessage = e=>{
     let m; try{ m = JSON.parse(e.data); }catch(_){ return; }
-    if (m.t==='config'){ if(m.pointsPerLike) CFG.pointsPerLike=m.pointsPerLike; if(m.pointsPerCoin) CFG.pointsPerCoin=m.pointsPerCoin; if(m.pointsPerShare) CFG.pointsPerShare=m.pointsPerShare; }
+    if (m.t==='config'){ if(m.pointsPerLike) CFG.pointsPerLike=m.pointsPerLike; if(m.pointsPerCoin) CFG.pointsPerCoin=m.pointsPerCoin; if(m.pointsPerShare) CFG.pointsPerShare=m.pointsPerShare; if(m.pointsPerGift) CFG.pointsPerGift=m.pointsPerGift; }
     else if (m.t==='chat') onChat(m.id, m.name, m.text);
     else if (m.t==='like') onLike(m.id, m.name, m.count);
-    else if (m.t==='gift') onGift(m.id, m.name, m.coins, m.giftName);
+    else if (m.t==='gift') onGift(m.id, m.name, m.coins, m.giftName, m.count);
     else if (m.t==='join') onJoin(m.id);
     else if (m.t==='share') onShare(m.id, m.name);
     else if (m.t==='cmd' && m.cmd==='audio') { AU.set(m.audio); if (m.test) { AU.whistle(1); setTimeout(()=>AU.cheer(100), 500); } }
@@ -742,7 +742,7 @@ function simStep(emit){
 }
 function localEmit(m){
   if (m.t==='chat') onChat(m.id,m.name,m.text); else if (m.t==='like') onLike(m.id,m.name,m.count);
-  else if (m.t==='gift') onGift(m.id,m.name,m.coins,m.giftName); else if (m.t==='join') onJoin(m.id); else if (m.t==='share') onShare(m.id,m.name);
+  else if (m.t==='gift') onGift(m.id,m.name,m.coins,m.giftName,m.count); else if (m.t==='join') onJoin(m.id); else if (m.t==='share') onShare(m.id,m.name);
 }
 
 buildRows();
