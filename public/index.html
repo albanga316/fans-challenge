@@ -61,6 +61,8 @@
     white-space:nowrap;max-width:100%;animation:jin .35s ease-out}
   .j .logo{width:40px;height:40px}
   .j b{color:var(--gold)}
+  .j span{overflow:hidden;text-overflow:ellipsis}
+  .j.warn{background:#ff9f1a26;border-color:#ff9f1a88;color:#ffe2b3}
   @keyframes jin{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
   #rules{position:absolute;top:654px;left:36px;right:36px;border-radius:28px;padding:14px 28px;
     background:linear-gradient(90deg,#0f7a3e,#145c9e);box-shadow:0 10px 30px #0006}
@@ -291,26 +293,46 @@ function onChat(id, name, text){
   if (S.phase === 'closed') return;      // يختار ناديه في شاشة البداية والعد التنازلي وأثناء الجولة
   if (S.viewers[id]) return;                  // مقفول على ناديه
   const n = clubFromComment(text);
-  if (!n || !isActive(n)) return;
+  if (!n) return;
+  if (!isActive(n)){ wrongClub(id, name, n); return; }
   S.viewers[id] = n; S.fans[n]++;
   announceJoin(name, n);
   dirty = true; queueRender();
 }
-// إعلان المنضمين: سطر واحد يتبدل، وإذا كثروا نعرض الأحدث كل 0.7 ثانية
-let joinQ = null, joinBusy = false;
-function announceJoin(name, n){
-  joinQ = {name, n};
+// إعلان المنضمين: طابور — كل الأسماء تطلع بالدور (يسرّع إذا كثروا)
+const joinQ = []; let joinBusy = false;
+function announceJoin(name, n){ pushJoin({name, n}); }
+function pushJoin(item){
+  joinQ.push(item);
+  if (joinQ.length > 40) joinQ.splice(0, joinQ.length - 40);   // لو زحمة كثير نخلي الأحدث
   if (!joinBusy) flushJoin();
 }
+// كتب رقم نادي مو في هالجولة ← تنبيه (مرة كل 20 ثانية لكل مشاهد)
+const wrongLog = {};
+function activeText(){
+  const a = [...S.active].sort((x,y)=>x-y);
+  if (a.length === 2) return a[0] + ' أو ' + a[1];
+  const run = a.every((v,i)=> i===0 || v === a[i-1]+1);
+  return run ? 'من ' + a[0] + ' إلى ' + a[a.length-1] : a.join(' أو ');
+}
+function wrongClub(id, name, n){
+  const now = Date.now();
+  if (wrongLog[id] && now - wrongLog[id] < 20000) return;
+  wrongLog[id] = now;
+  pushJoin({name, n, wrong:true});
+}
 function flushJoin(){
-  if (!joinQ){ joinBusy = false; return; }
+  const it = joinQ.shift();
+  if (!it){ joinBusy = false; return; }
   joinBusy = true;
-  const {name, n} = joinQ; joinQ = null;
-  const c = BY_N[n];
-  const html = `<div class="j"><div class="logo">${logoHTML(c, 10)}</div><span>${esc(name)} انضم لـ <b>${c.name}</b></span></div>`;
+  const c = BY_N[it.n];
+  const html = it.wrong
+    ? `<div class="j warn"><span>⚠️ ${esc(it.name)}: النادي ${it.n} مو في هالجولة — اختار ${activeText()}</span></div>`
+    : `<div class="j"><div class="logo">${logoHTML(c, 10)}</div><span>${esc(it.name)} انضم لـ <b>${c.name}</b></span></div>`;
   const box = (S.phase==='ready'||S.phase==='countdown') ? $('sjoins') : $('joins');
   box.innerHTML = html;
-  setTimeout(flushJoin, 700);
+  const wait = it.wrong ? 2200 : joinQ.length > 10 ? 350 : joinQ.length > 3 ? 550 : 900;
+  setTimeout(flushJoin, wait);
 }
 // المشاركة: تعطي نادي المشجع نقاط — مرة كل دقيقة لكل مشجع، وبحد أقصى 3 مرات في الجولة (عشان ما تنستغل)
 let shareLog = {};   // id -> {n: عدد المرات, t: آخر وقت}
