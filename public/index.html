@@ -107,6 +107,24 @@
     background:#000c;border:2px solid var(--gold);font-size:30px;font-weight:800;animation:toast 3s forwards;white-space:nowrap}
   @keyframes toast{0%{opacity:0;transform:translateY(20px)}10%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-40px)}}
 
+  /* قلب الهدية: اسم المُهدي داخل قلب كبير */
+  #heartBox{position:absolute;left:150px;top:600px;width:780px;height:700px;z-index:40;pointer-events:none;display:none}
+  #heartBox.show{display:block}
+  #heartBox.small{transform:scale(.48);transform-origin:0 0;left:353px;top:1565px}
+  #heartBox .hw{position:absolute;inset:0;transform-origin:50% 55%;animation:hpop .5s cubic-bezier(.2,1.5,.4,1) forwards}
+  #heartBox.out .hw{animation:hout .35s ease-in forwards}
+  @keyframes hpop{0%{opacity:0;transform:scale(.2) rotate(-8deg)}100%{opacity:1;transform:none}}
+  @keyframes hout{to{opacity:0;transform:scale(1.2) translateY(-70px)}}
+  #heartBox .hb{position:absolute;inset:0;transform-origin:50% 55%;animation:hbeat .9s ease-in-out infinite}
+  @keyframes hbeat{0%,100%{transform:scale(1)}15%{transform:scale(1.07)}30%{transform:scale(1)}45%{transform:scale(1.05)}60%{transform:scale(1)}}
+  #heartBox svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;filter:drop-shadow(0 0 36px #ff2d5ad0) drop-shadow(0 16px 22px #000a)}
+  #heartBox .ht{position:absolute;left:17%;right:17%;top:19%;height:44%;display:flex;flex-direction:column;justify-content:center;text-align:center}
+  #heartBox .hn{width:100%;unicode-bidi:plaintext;font-size:96px;font-weight:900;line-height:1.2;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    text-shadow:0 4px 0 #8a0f33,0 0 26px #0009}
+  #heartBox .hg{font-size:38px;font-weight:800;color:#ffe9a8;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 3px 0 #8a0f33}
+  #heartBox .hf{position:absolute;bottom:34%;font-size:54px;opacity:0;animation:hfloat 2.4s ease-out infinite}
+  @keyframes hfloat{0%{opacity:0;transform:translateY(0) scale(.5)}15%{opacity:1}100%{opacity:0;transform:translateY(-420px) scale(1.15) rotate(14deg)}}
+
   /* closed / winner overlay */
   #over{position:absolute;inset:0;z-index:20;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;
     background:radial-gradient(900px 800px at 50% 42%,#ffd34d33 0%,transparent 65%),linear-gradient(180deg,#05140e,#0b3322 55%,#05140e)}
@@ -208,6 +226,7 @@
     <div class="step p3" id="pod3"></div>
   </div>
   <div id="toasts"></div>
+  <div id="heartBox"></div>
 
   <div id="joins"></div>
   <div id="rules"><h3>📋 قواعد اللعبة</h3><ol>
@@ -251,6 +270,7 @@
   <button class="r" id="dClose">⏹️ اقفل الجولة</button>
   <button id="dReset">🏁 شاشة البداية (جولة جديدة)</button>
   <button class="p" id="dSim">🤖 تشغيل المحاكاة</button>
+  <button id="dHeart">💝 تجربة قلب الهدية</button>
   <div style="opacity:.7;font-size:12px;margin-top:6px">اضغط H لإخفاء/إظهار هذي اللوحة (للسكرين شوت)</div>
 </div>
 
@@ -380,7 +400,45 @@ function onLike(id, name, count){
   S.points[n] += lp; credit(id, name, n, lp);
   dirty = true; queueRender();
 }
+// قلب الهدية: كل من يرسل هدية يطلع اسمه داخل قلب كبير (بالدور، ويسرّع إذا كثروا) — بأي مرحلة، حتى لو ما اختار نادي
+const heartQ = []; let heartBusy = false;
+function pushHeart(id, name, giftName, count){
+  name = String(name || '').trim() || 'مشجع';
+  { const ch = Array.from(name); if (ch.length > 24) name = ch.slice(0, 23).join('') + '…'; }   // الأسماء الطويلة جدًا تتقصّ
+  const q = heartQ.find(x => x.id === id);
+  if (q){ q.gifts++; return; }                      // نفس الشخص ينتظر دوره ← ندمج هداياه في قلب واحد
+  heartQ.push({id, name, giftName: giftName || 'هدية', count: Math.max(1, count|0), gifts: 1});
+  if (heartQ.length > 30) heartQ.splice(0, heartQ.length - 30);
+  if (!heartBusy) nextHeart();
+}
+function nextHeart(){
+  const it = heartQ.shift();
+  if (!it){ heartBusy = false; return; }
+  heartBusy = true;
+  const L = heartQ.length, dur = L >= 12 ? 800 : L >= 6 ? 1200 : L >= 3 ? 1800 : L >= 1 ? 2600 : 3400;
+  const box = $('heartBox');
+  const what = it.gifts > 1 ? `${it.gifts} هدايا 🎁` : `🎁 ${esc(it.giftName)}${it.count > 1 ? ' ×' + it.count : ''}`;
+  const fl = ['💖','❤️','💗','💝','❤️','💖','💗','❤️'].map((h,i)=>`<span class="hf" style="left:${12 + i*10.5}%;animation-delay:${(i*0.27).toFixed(2)}s">${h}</span>`).join('');
+  box.classList.remove('out'); box.classList.toggle('small', S.phase === 'closed');   // على شاشة الفائز يطلع صغير تحت عشان ما يغطي البطل
+  box.innerHTML = `<div class="hw"><div class="hb">
+    <svg viewBox="0 0 100 90"><defs>
+      <linearGradient id="hg1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff6b8b"/><stop offset=".55" stop-color="#e5214f"/><stop offset="1" stop-color="#a50f35"/></linearGradient>
+      <radialGradient id="hg2" cx=".3" cy=".22" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+      <path d="M50 87 C20 62 2 45 2 27 C2 13 13 3 27 3 C37 3 46 9 50 17 C54 9 63 3 73 3 C87 3 98 13 98 27 C98 45 80 62 50 87 Z" fill="url(#hg1)" stroke="#ffd34d" stroke-width="1.6"/>
+      <path d="M50 87 C20 62 2 45 2 27 C2 13 13 3 27 3 C37 3 46 9 50 17 C54 9 63 3 73 3 C87 3 98 13 98 27 C98 45 80 62 50 87 Z" fill="url(#hg2)"/>
+    </svg>
+    <div class="ht"><div class="hn">${esc(it.name)}</div><div class="hg">${what}</div></div></div>${fl}</div>`;
+  box.classList.add('show');
+  const hn = box.querySelector('.hn'); let fs = 96;                       // نصغّر الخط للأسماء الطويلة
+  while (hn.scrollWidth > hn.clientWidth + 1 && fs > 30){ fs -= 4; hn.style.fontSize = fs + 'px'; }
+  setTimeout(()=>{
+    box.classList.add('out');
+    setTimeout(()=>{ box.classList.remove('show','out'); box.innerHTML = ''; setTimeout(nextHeart, 80); }, 350);
+  }, dur);
+}
+window.__heartQ = heartQ;
 function onGift(id, name, coins, giftName, count){
+  pushHeart(id, name, giftName, count);
   if (S.phase !== 'open') return;
   const n = S.viewers[id]; if (!n) return;
   const pts = Math.max(1, coins|0) * CFG.pointsPerCoin;   // قيمة الهدية بالعملات × 50
@@ -977,6 +1035,7 @@ if (STANDALONE){
   $('demo').classList.add('show');
   $('dOpen').onclick = ()=>cmd('start', +$('dSec').value||0, +$('dMin').value||0);
   $('dClose').onclick = ()=>cmd('close');
+  $('dHeart').onclick = ()=>{ const i = Math.random()*FAKE.length|0; onGift('sim_'+i, FAKE[i], 5, 'وردة', 1); };
   $('dReset').onclick = ()=>cmd('ready');
   $('dSim').onclick = ()=>{
     if (simT){ clearInterval(simT); simT=null; $('dSim').textContent='🤖 تشغيل المحاكاة'; }
