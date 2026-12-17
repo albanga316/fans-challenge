@@ -168,6 +168,10 @@
   #start .big span{color:var(--gold)}
   #ready{font-size:110px;font-weight:900;color:#fff;margin-top:40px;animation:pulse 1.4s ease-in-out infinite}
   @keyframes pulse{50%{transform:scale(1.08);color:var(--gold)}}
+  #cdLbl{display:none;flex-direction:column;align-items:center;margin-top:34px}
+  #cdLbl .t{font-size:78px;font-weight:900;color:#fff;text-shadow:0 6px 0 #0007,0 0 40px #2ee66b66}
+  #cdLbl .arr{width:84px;height:84px;margin-top:6px;filter:drop-shadow(0 0 18px #ffd34daa);animation:arrow 1s ease-in-out infinite}
+  @keyframes arrow{0%,100%{transform:translateY(0)}50%{transform:translateY(16px)}}
   #cd{font-size:420px;font-weight:900;line-height:1;color:var(--gold);text-shadow:0 0 80px #ffd34daa;display:none}
   #cd.tick{animation:tick 1s ease-out}
   @keyframes tick{0%{transform:scale(1.6);opacity:0}25%{transform:scale(1);opacity:1}100%{transform:scale(.9);opacity:.85}}
@@ -253,6 +257,7 @@
     <div class="big">⚽ تحدي<br><span>الجماهير</span></div>
     <div id="startVs"></div>
     <div id="ready">مستعدين؟</div>
+    <div id="cdLbl"><div class="t">تبدأ الجولة خلال</div><svg class="arr" viewBox="0 0 100 100"><path d="M36 4h28v46h22L50 96 14 50h22z" fill="#ffd34d" stroke="#fff" stroke-width="3" stroke-linejoin="round"/></svg></div>
     <div id="cd"></div>
     <div class="hint">✍️ اكتب رقم ناديك في التعليقات الحين<br><span style="color:var(--gold)">📤 شارك البث = +100 نقطة لناديك</span></div>
     <div id="sjoins" style="height:64px;margin-top:20px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800"></div>
@@ -861,6 +866,7 @@ function render(){
   $('start').classList.toggle('show', onStart);
   $('ready').style.display = S.phase==='ready' ? '' : 'none';
   $('cd').style.display = S.phase==='countdown' ? 'block' : 'none';
+  $('cdLbl').style.display = S.phase==='countdown' ? 'flex' : 'none';
   if (onStart) CLUBS.forEach(c=>{ const e=document.getElementById('sf'+c.n); if(e) e.textContent = S.fans[c.n] ? fansTxt(S.fans[c.n]) : ''; });
   if (S.phase==='closed' && !$('over').classList.contains('show')) showOver(true);
   sendState();
