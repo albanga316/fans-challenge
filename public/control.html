@@ -45,6 +45,24 @@
   <div>المشجعين: <b id="players">0</b></div>
 </div>
 
+<div class="card" id="clubsCard">
+  <b>⚽ الأندية المشاركة في الجولة</b> <span style="color:#9fb3a8;font-size:14px">(اختر ناديين أو أكثر — ناديين = وضع "ضد بعض")</span>
+  <div class="chips" style="margin:10px 0" id="presets">
+    <button data-p="all">الكل</button>
+    <button data-p="1,2">ديربي الرياض 🔵🟡</button>
+    <button data-p="3,4">ديربي جدة 🟡🟢</button>
+    <button data-p="5,6">قمة القاهرة 🔴⚪</button>
+    <button data-p="9,10">ديربي البيضاء 🔴🟢</button>
+    <button data-p="1,2,3,4">الكبار الأربعة 🇸🇦</button>
+    <button data-p="none">مسح</button>
+  </div>
+  <div id="clubChecks" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;font-size:16px"></div>
+  <div style="display:flex;gap:10px;align-items:center;margin-top:12px">
+    <button id="applyClubs" style="background:#2d6cdf;font-size:17px;padding:12px 18px">✅ اعتمد الأندية</button>
+    <span id="clubsMsg" style="color:#9fb3a8;font-size:14px"></span>
+  </div>
+</div>
+
 <div class="card">
   <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;font-size:18px">
     ⏱ مدة الجولة:
@@ -101,6 +119,7 @@
     <button id="sl">❤️ 50 لايك</button>
     <button id="sg">🌹 وردة</button>
     <button id="sj">🚪 خرج ودخل</button>
+    <button id="ss">📤 مشاركة</button>
   </div>
 </div>
 
@@ -120,7 +139,7 @@ function connect(){
     const m = JSON.parse(e.data);
     if (m.t==='status'){ dot($('dTik'), m.state==='connected'?'ok':'bad'); $('tTik').textContent = m.msg; }
     else if (m.t==='displays'){ dot($('dDisp'), m.count? 'ok':'bad'); $('tDisp').textContent = m.count ? `شاشة اللعبة مفتوحة (${m.count})` : 'شاشة اللعبة غير مفتوحة!'; }
-    else if (m.t==='state'){ state = m; draw(); }
+    else if (m.t==='state'){ state = m; draw(); syncClubs(); }
     else if (m.t==='audio'){ const a=m.audio; $('aMusic').checked=a.music; $('aCrowd').checked=a.crowd; $('aSfx').checked=a.sfx; $('aVol').value=Math.round(a.vol*100); $('aVolTxt').textContent=$('aVol').value+'%'; }
     else if (m.t==='viewers'){ $('viewers').textContent = m.count.toLocaleString('en'); }
   };
@@ -131,7 +150,7 @@ function draw(){
   $('phase').textContent = ph; $('players').textContent = state.players||0;
   $('close').disabled = state.phase !== 'open';
   $('start').disabled = state.phase === 'open' || state.phase === 'countdown';
-  const rows = CLUBS.map((n,i)=>({n:i+1,name:n,p:state.points[i+1]||0,f:state.fans[i+1]||0})).sort((a,b)=>b.p-a.p||a.n-b.n);
+  const rows = CLUBS.map((n,i)=>({n:i+1,name:n,p:state.points[i+1]||0,f:state.fans[i+1]||0})).filter(r=>!state.active || state.active.includes(r.n)).sort((a,b)=>b.p-a.p||a.n-b.n);
   $('tbl').innerHTML = rows.map((r,i)=>`<tr><td class="n">${i+1}</td><td>${r.name} <span style="color:#9fb3a8">(${r.n})</span></td><td style="color:#9fb3a8">👥 ${r.f}</td><td class="p">${r.p.toLocaleString('en')}</td></tr>`).join('');
 }
 function chips(box, input, key){
@@ -169,11 +188,31 @@ $('sc').onclick = () => send({t:'sim', ev:{t:'chat', ...me(), text:$('c').value}
 $('sl').onclick = () => send({t:'sim', ev:{t:'like', ...me(), count:50}});
 $('sg').onclick = () => send({t:'sim', ev:{t:'gift', ...me(), coins:1, giftName:'وردة'}});
 $('sj').onclick = () => send({t:'sim', ev:{t:'join', ...me()}});
+$('ss').onclick = () => send({t:'sim', ev:{t:'share', ...me()}});
 const sendAudio = (test) => send({t:'cmd', cmd:'audio', test: !!test, audio:{ music:$('aMusic').checked, crowd:$('aCrowd').checked, sfx:$('aSfx').checked, vol:+$('aVol').value/100 }});
 ['aMusic','aCrowd','aSfx'].forEach(id => $(id).onchange = () => sendAudio());
 $('aVol').oninput = () => { $('aVolTxt').textContent = $('aVol').value + '%'; };
 $('aVol').onchange = () => sendAudio();
 $('aTest').onclick = () => sendAudio(true);
+// ---- اختيار الأندية
+$('clubChecks').innerHTML = CLUBS.map((n,i)=>`<label style="background:#ffffff0d;border-radius:8px;padding:6px 8px"><input type="checkbox" value="${i+1}" checked> ${i+1}. ${n}</label>`).join('');
+const checks = () => [...document.querySelectorAll('#clubChecks input')];
+let clubsTouched = 0;
+const selClubs = () => checks().filter(c=>c.checked).map(c=>+c.value);
+const msg = () => { const n = selClubs().length; $('clubsMsg').textContent = n < 2 ? '⚠️ اختر ناديين على الأقل' : n === 2 ? 'وضع ضد بعض ⚔️ — اضغط اعتمد' : n + ' أندية — اضغط اعتمد'; };
+checks().forEach(c => c.onchange = () => { clubsTouched = Date.now(); msg(); });
+document.querySelectorAll('#presets button').forEach(b => b.onclick = () => {
+  clubsTouched = Date.now();
+  const p = b.dataset.p, set = p==='all' ? null : p==='none' ? [] : p.split(',').map(Number);
+  checks().forEach(c => c.checked = set === null ? true : set.includes(+c.value)); msg();
+});
+$('applyClubs').onclick = () => {
+  const list = selClubs();
+  if (list.length < 2) { msg(); return; }
+  if (state && (state.phase==='open' || state.phase==='countdown')) { $('clubsMsg').textContent = '⛔ ما تقدر تغيّر الأندية والجولة شغالة — اقفلها أول'; return; }
+  send({t:'cmd', cmd:'clubs', clubs:list}); clubsTouched = 0; $('clubsMsg').textContent = '✅ تم — الشاشة تعرض الأندية المختارة';
+};
+const syncClubs = () => { if (!state || !state.active || Date.now() - clubsTouched < 60000 && clubsTouched) return; checks().forEach(c => c.checked = state.active.includes(+c.value)); };
 connect();
 </script>
 </body>

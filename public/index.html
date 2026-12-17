@@ -151,7 +151,28 @@
   #sgrid small{font-size:24px;color:#bff5d3}
 
   #fsBtn{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:60;font:inherit;font-size:17px;font-weight:800;
-    padding:12px 22px;border:0;border-radius:999px;background:#ffd34d;color:#111;box-shadow:0 6px 20px #000a;display:none}
+    padding:12px 22px;border:0;border-radius:999px;white-space:nowrap;background:#ffd34d;color:#111;box-shadow:0 6px 20px #000a;display:none}
+  #vs{position:absolute;top:862px;left:36px;right:36px;height:1010px;display:none;flex-direction:column;gap:40px}
+  #vs .vtop{display:flex;align-items:stretch;justify-content:space-between;gap:20px;flex:1}
+  #vs .vside{flex:1;border-radius:32px;background:linear-gradient(180deg,#ffffff18,#ffffff06);border:3px solid var(--c1);
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 10px}
+  #vs .vside .logo{width:230px;height:230px}
+  #vs .vname{font-size:48px;font-weight:900;text-align:center}
+  #vs .vnum{font-size:32px;font-weight:800;background:#ffffff1c;border-radius:16px;padding:6px 18px}
+  #vs .vnum b{font-size:44px;color:var(--gold)}
+  #vs .vpts{font-size:84px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums;line-height:1}
+  #vs .vfans{font-size:28px;color:#bff5d3;font-weight:800;min-height:34px}
+  #vs .vsword{align-self:center;font-size:90px;font-weight:900;color:#fff;text-shadow:0 0 30px #ff4d4d,0 6px 0 #0008}
+  #vs .tug{position:relative;height:90px;border-radius:999px;overflow:hidden;display:flex;border:4px solid #ffffff55;box-shadow:0 10px 30px #0008}
+  #vs .tug div{transition:width .5s ease-out}
+  #vs .tugMid{position:absolute;left:50%;top:-6px;bottom:-6px;width:6px;background:#fff;transform:translateX(-50%);opacity:.8}
+  #startVs{font-size:64px;font-weight:900;margin-top:30px;color:#fff}
+  #startVs span{color:#ff6b6b;margin:0 16px}
+  #startVs:empty{display:none}
+  #sgrid.few{grid-template-columns:repeat(2,minmax(0,1fr));width:920px;gap:24px}
+  #sgrid.few>div{font-size:46px;padding:22px 24px}
+  #sgrid.few b{min-width:76px;height:76px;font-size:48px}
+  #sgrid.few .logo{width:120px;height:120px}
   #conn{position:absolute;bottom:8px;left:12px;font-size:20px;color:#ffffff66;z-index:30}
 
   /* demo panel (only when opened as a file or with ?demo=1) */
@@ -180,11 +201,12 @@
   <div id="joins"></div>
   <div id="rules"><h3>📋 قواعد اللعبة</h3><ol>
     <li><b>1</b>اكتب رقم ناديك في التعليقات</li>
-    <li><b>2</b>اللايك المجاني بنقطة والهدايا بحسب قيمتها</li>
+    <li><b>2</b>اللايك بنقطة • الهدايا بقيمتها • 📤 المشاركة بـ 100</li>
     <li><b>3</b>لا تستطيع تغيير النادي إلا إذا طلعت من البث</li>
   </ol></div>
 
   <div id="list"></div>
+  <div id="vs"></div>
 
   <div id="over">
     <div class="ptop">⚽ تحدي <span>الجماهير</span></div>
@@ -197,9 +219,10 @@
   <div id="endcd"></div>
   <div id="start" class="show">
     <div class="big">⚽ تحدي<br><span>الجماهير</span></div>
+    <div id="startVs"></div>
     <div id="ready">مستعدين؟</div>
     <div id="cd"></div>
-    <div class="hint">✍️ اكتب رقم ناديك في التعليقات الحين</div>
+    <div class="hint">✍️ اكتب رقم ناديك في التعليقات الحين<br><span style="color:var(--gold)">📤 شارك البث = +100 نقطة لناديك</span></div>
     <div id="sjoins" style="height:64px;margin-top:20px;display:flex;align-items:center;justify-content:center;font-size:30px;font-weight:800"></div>
     <div id="sgrid"></div>
   </div>
@@ -239,17 +262,19 @@ const BY_N = Object.fromEntries(CLUBS.map(c=>[c.n,c]));
 
 // ================= الإعدادات =================
 const qs = new URLSearchParams(location.search);
-const CFG = { pointsPerLike: 1, pointsPerCoin: 5 };
+const CFG = { pointsPerLike: 1, pointsPerCoin: 5, pointsPerShare: 100, shareCooldown: 60000, sharesPerRound: 3 };
 if (qs.get('bg') === 'green') document.body.classList.add('green');
 const STANDALONE = location.protocol === 'file:' || qs.has('demo') || /claude/.test(location.hostname);
 
 // ================= الحالة =================
 // phase: idle (لم تبدأ) | open (مفتوحة) | closed (مقفلة وتعرض الفائز)
 // phase: ready (شاشة البداية) | countdown | open | closed
-let S = { phase:'ready', startAt:0, endAt:0, cdEnd:0, dur:0, points:{}, fans:{}, viewers:{} };   // viewers: id -> club number
+let S = { phase:'ready', startAt:0, endAt:0, cdEnd:0, dur:0, points:{}, fans:{}, viewers:{}, active:null };   // viewers: id -> club number
 CLUBS.forEach(c=>{ S.points[c.n]=0; S.fans[c.n]=0; });
 try { const saved = JSON.parse(localStorage.getItem('fans_state')||'null'); if (saved && saved.points) S = saved; } catch(e){}
 if (S.phase==='idle') S.phase='ready';
+if (!Array.isArray(S.active) || S.active.length < 2) S.active = CLUBS.map(c=>c.n);
+const isActive = n => S.active.includes(n);
 if (S.phase==='countdown' && S.cdEnd < Date.now()) { S.phase='open'; S.startAt = S.cdEnd; }
 let dirty = false;
 setInterval(()=>{ if(dirty){ dirty=false; try{ localStorage.setItem('fans_state', JSON.stringify(S)); }catch(e){} } }, 2000);
@@ -266,7 +291,7 @@ function onChat(id, name, text){
   if (S.phase === 'closed') return;      // يختار ناديه في شاشة البداية والعد التنازلي وأثناء الجولة
   if (S.viewers[id]) return;                  // مقفول على ناديه
   const n = clubFromComment(text);
-  if (!n) return;
+  if (!n || !isActive(n)) return;
   S.viewers[id] = n; S.fans[n]++;
   announceJoin(name, n);
   dirty = true; queueRender();
@@ -286,6 +311,19 @@ function flushJoin(){
   const box = (S.phase==='ready'||S.phase==='countdown') ? $('sjoins') : $('joins');
   box.innerHTML = html;
   setTimeout(flushJoin, 700);
+}
+// المشاركة: تعطي نادي المشجع نقاط — مرة كل دقيقة لكل مشجع، وبحد أقصى 3 مرات في الجولة (عشان ما تنستغل)
+let shareLog = {};   // id -> {n: عدد المرات, t: آخر وقت}
+function onShare(id, name){
+  if (S.phase !== 'open') return;
+  const n = S.viewers[id]; if (!n) return;
+  const now = Date.now(), L = shareLog[id] || { n: 0, t: 0 };
+  if (L.n >= CFG.sharesPerRound || now - L.t < CFG.shareCooldown) return;
+  L.n++; L.t = now; shareLog[id] = L;
+  S.points[n] += CFG.pointsPerShare;
+  toast(`📤 ${esc(name)} شارك البث لـ ${BY_N[n].name} <span style="color:var(--gold)">+${CFG.pointsPerShare}</span>`);
+  AU.cheer(20); flash(n);
+  dirty = true; queueRender();
 }
 function onJoin(id){                          // دخل البث من جديد ← يقدر يختار نادي جديد
   const n = S.viewers[id];
@@ -310,8 +348,18 @@ function onGift(id, name, coins, giftName){
   flash(n);
   dirty = true; queueRender();
 }
-function zero(){ S.viewers = {}; CLUBS.forEach(k=>{ S.points[k.n]=0; S.fans[k.n]=0; }); }
+function zero(){ shareLog = {}; S.viewers = {}; CLUBS.forEach(k=>{ S.points[k.n]=0; S.fans[k.n]=0; }); }
 let cdTimer = null;
+function setClubs(list){
+  const valid = [...new Set((list||[]).map(Number).filter(n=>BY_N[n]))].sort((a,b)=>a-b);
+  if (valid.length < 2) return;
+  if (S.phase === 'open' || S.phase === 'countdown') return;   // ما يتغيّر أثناء الجولة
+  S.active = valid;
+  for (const id in S.viewers) if (!isActive(S.viewers[id])) { delete S.viewers[id]; }
+  CLUBS.forEach(k=>{ S.fans[k.n] = 0; });
+  for (const id in S.viewers) S.fans[S.viewers[id]]++;
+  podCache = ''; renderSgrid(); dirty = true; render();
+}
 function cmd(c, arg, mins){
   if (c === 'ready'){                       // رجوع لشاشة البداية (جولة جديدة، الكل يختار من جديد)
     clearInterval(cdTimer); S.phase='ready'; S.startAt=0; S.endAt=0; zero(); hideOver();
@@ -360,7 +408,7 @@ function tickClock(){
   }
 }
 setInterval(tickClock, 250);
-const standings = () => CLUBS.slice().sort((a,b)=> S.points[b.n]-S.points[a.n] || a.n-b.n);
+const standings = () => CLUBS.filter(c=>isActive(c.n)).sort((a,b)=> S.points[b.n]-S.points[a.n] || a.n-b.n);
 
 // ================= أجواء الملعب (أصوات تتولد داخل اللعبة — بدون ملفات وبدون حقوق) =================
 const AU = (() => {
@@ -550,9 +598,15 @@ let podCache = '';
 function render(){
   const st = standings();
   const max = Math.max(1, S.points[st[0].n]);
+  const gap = st.length <= 6 ? 160 : st.length <= 8 ? 120 : 85;
+  CLUBS.forEach(c=>{ rows[c.n].style.display = isActive(c.n) ? '' : 'none'; });
+  const vsMode = st.length === 2;
+  $('list').style.display = vsMode ? 'none' : '';
+  $('vs').style.display = vsMode ? 'flex' : 'none';
+  if (vsMode) renderVS();
   st.forEach((c,i)=>{
     const el = rows[c.n], p = S.points[c.n];
-    el.style.top = (i*85)+'px';
+    el.style.top = (i*gap)+'px';
     el.className = 'row' + (p>0 && i<3 ? ' r'+(i+1) : '') + (el.classList.contains('flash')?' flash':'');
     el.querySelector('.rk').textContent = p>0 && i<3 ? ['🥇','🥈','🥉'][i] : (i+1);
     el.querySelector('.bar div').style.width = (p/max*100)+'%';
@@ -566,15 +620,17 @@ function render(){
   if (key !== podCache){
     podCache = key;
     [1,2,3].forEach(k=>{
-      const c = st[k-1], has = S.points[c.n] > 0;
-      const el = $('pod'+k);
+      const c = st[k-1], el = $('pod'+k);
+      if (!c){ el.style.visibility='hidden'; el.innerHTML=''; return; }
+      el.style.visibility='';
+      const has = S.points[c.n] > 0;
       el.classList.toggle('empty', !has);
       el.innerHTML = has
         ? `<div class="logo">${logoHTML(c, k===1?30:24)}</div><div class="cn">${c.name}</div><div class="cp" id="pp${k}"></div><div class="block">${k}</div>`
         : `<div class="logo"><div class="badge" style="background:#ffffff14;border-color:#ffffff33;font-size:44px">؟</div></div><div class="cn">—</div><div class="cp" id="pp${k}"></div><div class="block">${k}</div>`;
     });
   }
-  [1,2,3].forEach(k=>{ const c = st[k-1]; const e = $('pp'+k); if(e) e.textContent = S.points[c.n]>0 ? fmt(S.points[c.n])+' نقطة' : ''; });
+  [1,2,3].forEach(k=>{ const c = st[k-1]; const e = $('pp'+k); if(e && c) e.textContent = S.points[c.n]>0 ? fmt(S.points[c.n])+' نقطة' : ''; });
   // حالة الجولة
   const pill = $('roundPill');
   pill.className = S.phase;
@@ -650,7 +706,7 @@ function sendState(){
   if (!ws || ws.readyState !== 1) return;
   const now = Date.now();
   const doSend = ()=>{ lastSent = Date.now(); sendTimer = null;
-    ws.send(JSON.stringify({ t:'state', phase:S.phase, dur:S.dur, startAt:S.startAt, endAt:S.endAt, cdEnd:S.cdEnd, points:S.points, fans:S.fans, players:Object.keys(S.viewers).length })); };
+    ws.send(JSON.stringify({ t:'state', active:S.active, phase:S.phase, dur:S.dur, startAt:S.startAt, endAt:S.endAt, cdEnd:S.cdEnd, points:S.points, fans:S.fans, players:Object.keys(S.viewers).length })); };
   if (now - lastSent > 400) doSend(); else if (!sendTimer) sendTimer = setTimeout(doSend, 400);
 }
 function connect(){
@@ -658,12 +714,14 @@ function connect(){
   ws.onopen = ()=>{ $('conn').textContent=''; sendState(); };
   ws.onmessage = e=>{
     let m; try{ m = JSON.parse(e.data); }catch(_){ return; }
-    if (m.t==='config'){ if(m.pointsPerLike) CFG.pointsPerLike=m.pointsPerLike; if(m.pointsPerCoin) CFG.pointsPerCoin=m.pointsPerCoin; }
+    if (m.t==='config'){ if(m.pointsPerLike) CFG.pointsPerLike=m.pointsPerLike; if(m.pointsPerCoin) CFG.pointsPerCoin=m.pointsPerCoin; if(m.pointsPerShare) CFG.pointsPerShare=m.pointsPerShare; }
     else if (m.t==='chat') onChat(m.id, m.name, m.text);
     else if (m.t==='like') onLike(m.id, m.name, m.count);
     else if (m.t==='gift') onGift(m.id, m.name, m.coins, m.giftName);
     else if (m.t==='join') onJoin(m.id);
+    else if (m.t==='share') onShare(m.id, m.name);
     else if (m.t==='cmd' && m.cmd==='audio') { AU.set(m.audio); if (m.test) { AU.whistle(1); setTimeout(()=>AU.cheer(100), 500); } }
+    else if (m.t==='cmd' && m.cmd==='clubs') setClubs(m.clubs);
     else if (m.t==='cmd') cmd(m.cmd, m.sec, m.min);
   };
   ws.onclose = ()=>{ $('conn').textContent='• غير متصل بالسيرفر'; setTimeout(connect, 3000); };
@@ -679,14 +737,40 @@ function simStep(emit){
   if (r < .15) emit({t:'chat', id, name, text: String(WEIGHT[Math.random()*WEIGHT.length|0])});
   else if (r < .165) emit({t:'gift', id, name, coins:[1,1,1,5,10,99][Math.random()*6|0], giftName:['وردة','قلب','كف','صاروخ'][Math.random()*4|0]});
   else if (r < .168) emit({t:'join', id, name});
+  else if (r < .172) emit({t:'share', id, name});
   else emit({t:'like', id, name, count: 1+(Math.random()*12|0)});
 }
 function localEmit(m){
   if (m.t==='chat') onChat(m.id,m.name,m.text); else if (m.t==='like') onLike(m.id,m.name,m.count);
-  else if (m.t==='gift') onGift(m.id,m.name,m.coins,m.giftName); else if (m.t==='join') onJoin(m.id);
+  else if (m.t==='gift') onGift(m.id,m.name,m.coins,m.giftName); else if (m.t==='join') onJoin(m.id); else if (m.t==='share') onShare(m.id,m.name);
 }
 
 buildRows();
+function renderSgrid(){
+  const act = CLUBS.filter(c=>isActive(c.n));
+  const g = $('sgrid');
+  g.classList.toggle('few', act.length <= 4);
+  g.innerHTML = act.map(c=>`<div><b>${c.n}</b><div class="logo">${logoHTML(c,12)}</div><span>${c.name}<br><small id="sf${c.n}"></small></span></div>`).join('');
+  $('startVs').innerHTML = act.length === 2 ? `${act[0].name} <span>ضد</span> ${act[1].name}` : '';
+}
+let vsKey = '';
+function renderVS(){
+  const [a, b] = CLUBS.filter(c=>isActive(c.n));
+  const key = a.n + '-' + b.n;
+  if (key !== vsKey){
+    vsKey = key;
+    const side = c => `<div class="vside" style="--c1:${c.c1}"><div class="logo">${logoHTML(c, 40)}</div>
+      <div class="vname">${c.name}</div><div class="vnum">اكتب <b>${c.n}</b></div>
+      <div class="vpts" id="vp${c.n}">0</div><div class="vfans" id="vf${c.n}"></div></div>`;
+    $('vs').innerHTML = `<div class="vtop">${side(a)}<div class="vsword">VS</div>${side(b)}</div>
+      <div class="tug"><div class="tugA" id="tugA" style="background:${a.c1==='#ffffff'||a.c1==='#f4f4f4'?'#d9d9d9':a.c1}"></div><div class="tugB" id="tugB" style="background:${b.c1==='#ffffff'||b.c1==='#f4f4f4'?'#d9d9d9':b.c1}"></div><div class="tugMid"></div></div>`;
+  }
+  const pa = S.points[a.n], pb = S.points[b.n], tot = pa + pb;
+  const share = tot ? pa / tot * 100 : 50;
+  $('tugA').style.width = share + '%'; $('tugB').style.width = (100 - share) + '%';
+  $('vp'+a.n).textContent = fmt(pa); $('vp'+b.n).textContent = fmt(pb);
+  $('vf'+a.n).textContent = S.fans[a.n] ? fansTxt(S.fans[a.n]) : ''; $('vf'+b.n).textContent = S.fans[b.n] ? fansTxt(S.fans[b.n]) : '';
+}
 // ملء الشاشة على الجوال: زر يختفي بعد الضغط، وأي لمسة على الشاشة تكفي
 {
   const b = $('fsBtn');
@@ -716,7 +800,7 @@ buildRows();
   upd();
 }
 addEventListener('keydown', e=>{ if (!STANDALONE || e.target.tagName==='INPUT') return; if (e.key==='h'||e.key==='H'||e.key==='ا') $('demo').classList.toggle('show'); });
-$('sgrid').innerHTML = CLUBS.map(c=>`<div><b>${c.n}</b><div class="logo">${logoHTML(c,12)}</div><span>${c.name}<br><small id="sf${c.n}"></small></span></div>`).join('');
+renderSgrid();
 fit(); render();
 if (S.phase==='countdown') runCountdown();
 if (STANDALONE){
