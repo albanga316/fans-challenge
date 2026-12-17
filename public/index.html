@@ -456,7 +456,7 @@ const standings = () => CLUBS.filter(c=>isActive(c.n)).sort((a,b)=> S.points[b.n
 const AU = (() => {
   const S = { music: true, crowd: true, sfx: true, vol: 0.8 };
   try { Object.assign(S, JSON.parse(localStorage.getItem('fans_audio') || '{}')); } catch (e) {}
-  let ctx = null, master, gMusic, gCrowd, gSfx, noiseBuf, crowdBoost, started = false;
+  let ctx = null, master, gMusic, gCrowd, gSfx, gSong, noiseBuf, crowdBoost, started = false;
   let nextT = 0, step = 0, schedTimer = null;
   const BPM = 124, STEP = 60 / BPM / 4;
 
@@ -470,9 +470,10 @@ const AU = (() => {
     gMusic = ctx.createGain(); gMusic.connect(comp);
     gCrowd = ctx.createGain(); gCrowd.connect(comp);
     gSfx = ctx.createGain(); gSfx.connect(comp);
+    gSong = ctx.createGain(); gSong.gain.value = 0; gSong.connect(master);   // الأغاني بدون كومبريسر عشان ما تتشوّه
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    apply();
+    apply(); songApply();
     return true;
   }
   function apply() {
@@ -488,6 +489,7 @@ const AU = (() => {
     if (!init()) return;
     if (ctx.state !== 'running') ctx.resume();
     if (!started) { started = true; startCrowd(); startMusic(); }
+    songUnlock();
     setTimeout(updHint, 300);
   }
   function set(o) {
@@ -558,6 +560,7 @@ const AU = (() => {
   // ---------- مؤثرات ----------
   function whistle(blows = 1, long = false) {
     if (!running()) return;
+    duck(long ? 2.2 : 1.2 + blows * 0.5);
     let t = ctx.currentTime + 0.02;
     for (let i = 0; i < blows; i++) {
       const dur = long ? 0.9 : 0.28;
@@ -573,6 +576,7 @@ const AU = (() => {
   function beep(high) { if (running()) tone(ctx.currentTime + 0.01, 0.16, 'square', high ? 1320 : 880, 0, 0.12, gSfx); }
   function roar(dur = 2.5, amt = 1) {
     if (!running()) return;
+    if (amt >= 0.6) duck(dur * 0.8);
     const t = ctx.currentTime + 0.02;
     noise(t, dur, 'bandpass', 700, 0.7, 0.55 * amt, dur * 0.25, gSfx);
     noise(t, dur * 0.9, 'bandpass', 1500, 0.9, 0.3 * amt, dur * 0.3, gSfx);
@@ -580,6 +584,7 @@ const AU = (() => {
   }
   function horn() {
     if (!running()) return;
+    duck(1.6);
     const t = ctx.currentTime + 0.02;
     [233, 466, 349].forEach((f, i) => {
       const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f;
@@ -596,10 +601,125 @@ const AU = (() => {
   }
   function cheer(size) { if (size >= 100) { roar(3.2, 1.2); horn(); } else if (size >= 10) roar(1.8, 0.8); else roar(1.0, 0.45); }
 
+  // ---------- الأغاني (تتحكم فيها من لوحة التحكم) ----------
+  const SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+  const M = { list: [], pl: [], order: [], idx: 0, playing: false, shuffle: false, repeat: 'all', duck: true, win: true, vol: 0.7,
+              blocked: false, winActive: false, resume: null, duckF: 1, duckT: null, el: null, errs: 0, unlocked: false, winT: null };
+  try { Object.assign(M, JSON.parse(localStorage.getItem('fans_music') || '{}')); M.playing = false; M.idx = 0; } catch (e) {}
+  const saveM = () => { try { localStorage.setItem('fans_music', JSON.stringify({ vol: M.vol, shuffle: M.shuffle, repeat: M.repeat, duck: M.duck, win: M.win })); } catch (e) {} };
+  function songApply() { if (!ctx || !gSong) return; gSong.gain.setTargetAtTime(M.vol * (M.duck ? M.duckF : 1), ctx.currentTime, 0.12); }
+  function duck(sec) {
+    if (!M.duck || !M.el || M.el.paused) return;
+    M.duckF = 0.3; songApply(); clearTimeout(M.duckT);
+    M.duckT = setTimeout(() => { M.duckF = 1; songApply(); }, sec * 1000);
+  }
+  function mReport() {
+    if (!window.__sendMusic) return;
+    const t = M.list[M.idx] || {}, e = M.el;
+    window.__sendMusic({ playing: M.playing, idx: M.idx, title: t.title || '', artist: t.artist || '', pos: e && isFinite(e.currentTime) ? Math.round(e.currentTime) : 0,
+      dur: e && isFinite(e.duration) ? Math.round(e.duration) : 0, vol: M.vol, shuffle: M.shuffle, repeat: M.repeat, duck: M.duck, win: M.win,
+      winActive: M.winActive, blocked: !!M.playing && (M.blocked || !running()), ready: M.list.length > 0 });
+  }
+  function buildOrder() {
+    const pl = M.pl.slice();
+    if (M.shuffle) for (let i = pl.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [pl[i], pl[j]] = [pl[j], pl[i]]; }
+    if (M.shuffle && pl.includes(M.idx)) { pl.splice(pl.indexOf(M.idx), 1); pl.unshift(M.idx); }   // الأغنية الحالية أول شي
+    M.order = pl;
+  }
+  async function loadList() {
+    try {
+      const r = await fetch('music/list.json', { cache: 'no-store' }); const l = await r.json();
+      M.list = l.map(x => ({ ...x })); M.pl = M.list.map((x, i) => x.kind === 'win' ? -1 : i).filter(i => i >= 0);
+      M.idx = M.pl.includes(M.syncIdx) ? M.syncIdx : (M.pl[0] ?? 0); buildOrder();
+    } catch (e) {}
+    mReport();
+  }
+  function mEl() {
+    if (M.el || !ctx) return M.el;
+    const el = new Audio(); el.preload = 'auto'; el.src = SILENT; M.el = el;
+    try { ctx.createMediaElementSource(el).connect(gSong); } catch (e) {}
+    el.addEventListener('ended', onEnded);
+    el.addEventListener('error', () => { if (!M.list.length || el.src === SILENT || el.src.startsWith('data:')) return; if (++M.errs > 6) { M.playing = false; M.errs = 0; mReport(); return; } setTimeout(() => songStep(1, true), 800); });
+    ['playing', 'pause', 'loadedmetadata'].forEach(ev => el.addEventListener(ev, mReport));
+    setInterval(() => { if (M.playing) mReport(); }, 2000);
+    return el;
+  }
+  function songUnlock() {
+    const el = mEl(); if (!el) return;
+    if (!M.unlocked) {
+      M.unlocked = true; el.muted = true;               // لمسة وحدة تفتح الصوت للأغاني (مهم للآيفون)
+      const done = () => { el.muted = false; if (el.src.startsWith('data:')) el.pause(); if (M.playing) playNow(); };
+      el.play().then(done).catch(done);
+    } else if (M.playing && el.paused) playNow();
+  }
+  function loadTrack(i) {
+    const el = mEl(); if (!el || !M.list[i]) return false;
+    M.idx = i; el.src = M.list[i].file; try { el.load(); } catch (e) {} return true;
+  }
+  function playNow() {
+    const el = mEl(); if (!el || !M.list.length) return;
+    if (el.src === '' || el.src.startsWith('data:')) { if (!loadTrack(M.idx)) return; }
+    M.playing = true; songApply();
+    const pr = el.play();
+    if (pr && pr.then) pr.then(() => { M.blocked = false; M.errs = 0; mReport(); }).catch(() => { M.blocked = true; mReport(); });
+  }
+  function stopNow() { M.playing = false; if (M.el) M.el.pause(); mReport(); }
+  function songStep(dir, auto) {                           // التالي / السابق ضمن قائمة التشغيل (أو العشوائي)
+    if (M.winActive) return;
+    if (!M.pl.length) return;
+    let pos = M.order.indexOf(M.idx); if (pos < 0) { buildOrder(); pos = M.order.indexOf(M.idx); }
+    let np = pos + dir;
+    if (np >= M.order.length) { if (auto && M.repeat === 'off') { stopNow(); return; } np = 0; if (M.shuffle) { buildOrder(); if (M.order.length > 1 && M.order[0] === M.idx) np = 1; } }
+    if (np < 0) np = M.order.length - 1;
+    loadTrack(M.order[np]); if (M.playing || auto) playNow(); else mReport();
+  }
+  function onEnded() {
+    if (M.el && M.el.src.startsWith('data:')) return;   // نهاية المقطع الصامت اللي نفتح فيه الصوت
+    if (M.winActive) { winEnd(); return; }
+    if (M.repeat === 'one') { M.el.currentTime = 0; playNow(); return; }
+    songStep(1, true);
+  }
+  function winSong(force) {                            // أغنية الفوز: تشتغل لما تنقفل الجولة
+    if (!force && !M.win) return;
+    const wi = M.list.findIndex(x => x.kind === 'win'); if (wi < 0 || M.winActive) return;
+    M.resume = { idx: M.idx, playing: M.playing };
+    M.winActive = true; loadTrack(wi); playNow();
+  }
+  function winEnd() {                                  // ترجع الأغاني اللي كانت شغالة قبل الفوز
+    if (!M.winActive) return;
+    M.winActive = false; const r = M.resume || {}; M.resume = null;
+    if (r.idx !== undefined && M.pl.includes(r.idx)) loadTrack(r.idx);
+    if (r.playing) { M.playing = true; playNow(); } else { stopNow(); if (M.el) { M.el.src = SILENT; } }
+    mReport();
+  }
+  function winStop() { clearTimeout(M.winT); if (M.winActive) winEnd(); }
+  function winLater(ms) { clearTimeout(M.winT); M.winT = setTimeout(() => winSong(), ms); }
+  function music(o) {                                  // أوامر لوحة التحكم
+    o = o || {};
+    if (o.vol !== undefined) M.vol = Math.max(0, Math.min(1, +o.vol)), songApply();
+    if (o.shuffle !== undefined) { M.shuffle = !!o.shuffle; buildOrder(); }
+    if (o.repeat) M.repeat = o.repeat;
+    if (o.duck !== undefined) { M.duck = !!o.duck; if (!M.duck) { M.duckF = 1; songApply(); } }
+    if (o.win !== undefined) M.win = !!o.win;
+    saveM();
+    const a = o.action;
+    if (o.sync && o.idx !== undefined) { M.syncIdx = o.idx; if (M.pl.includes(o.idx)) { M.idx = o.idx; buildOrder(); } }
+    if (a === 'play') { if (M.winActive) winEnd(); M.playing = true; if (running()) playNow(); else { M.blocked = true; mReport(); } }
+    else if (a === 'pause') { if (M.winActive) winEnd(); stopNow(); }
+    else if (a === 'toggle') { if (M.playing) stopNow(); else { M.playing = true; if (running()) playNow(); else { M.blocked = true; mReport(); } } }
+    else if (a === 'next') { if (M.winActive) winEnd(); songStep(1); }
+    else if (a === 'prev') { if (M.winActive) winEnd(); if (M.el && M.el.currentTime > 4) { M.el.currentTime = 0; mReport(); } else songStep(-1); }
+    else if (a === 'select' && M.pl.includes(o.idx)) { if (M.winActive) winEnd(); loadTrack(o.idx); M.playing = true; buildOrder(); if (running()) playNow(); else { M.blocked = true; mReport(); } }
+    else if (a === 'testwin') { if (running()) winSong(true); }
+    else if (a === 'stopwin') winStop();
+    else mReport();
+  }
+  setTimeout(loadList, 100);
+
   // ---------- زر تفعيل الصوت على الجوال ----------
   function updHint() { if (window.__updBtn) window.__updBtn(); }
-  const wantsSound = () => S.music || S.crowd || S.sfx;
-  return { S, unlock, set, running, wantsSound, whistle, beep, roar, horn, applause, cheer };
+  const wantsSound = () => S.music || S.crowd || S.sfx || M.playing;
+  return { S, M, unlock, set, running, wantsSound, music, winLater, winStop, mReport, whistle, beep, roar, horn, applause, cheer };
 })();
 
 // ================= الرسم =================
@@ -704,7 +824,7 @@ function showOver(silent){
     $('winLogo').innerHTML = logoHTML(w, 70);
     $('winName').textContent = w.name;
     $('winPts').textContent = `${fmt(S.points[w.n])} نقطة 🎉`;
-    if (!silent) confetti();
+    if (!silent){ confetti(); AU.winLater(1900); }
   }
   const tf = S.points[w.n] > 0 ? topFans(w.n, 10) : [];
   const medal = ['🥇','🥈','🥉'];
@@ -718,7 +838,7 @@ function showOver(silent){
   $('winDur').textContent = S.startAt ? 'مدة الجولة ' + mmss((S.endAt||Date.now()) - S.startAt) : '';
   $('over').classList.add('show');
 }
-function hideOver(){ $('over').classList.remove('show'); }
+function hideOver(){ $('over').classList.remove('show'); AU.winStop(); }
 
 function confetti(){
   const cv=$('conf'), ctx=cv.getContext('2d');
@@ -757,9 +877,10 @@ function sendState(){
     ws.send(JSON.stringify({ t:'state', active:S.active, phase:S.phase, dur:S.dur, startAt:S.startAt, endAt:S.endAt, cdEnd:S.cdEnd, points:S.points, fans:S.fans, players:Object.keys(S.viewers).length })); };
   if (now - lastSent > 400) doSend(); else if (!sendTimer) sendTimer = setTimeout(doSend, 400);
 }
+window.__sendMusic = s => { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ t:'music', s })); };
 function connect(){
   ws = new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/?role=display`);
-  ws.onopen = ()=>{ $('conn').textContent=''; sendState(); };
+  ws.onopen = ()=>{ $('conn').textContent=''; sendState(); setTimeout(()=>AU.mReport(), 1200); };
   ws.onmessage = e=>{
     let m; try{ m = JSON.parse(e.data); }catch(_){ return; }
     if (m.t==='config'){ if(m.pointsPerLike) CFG.pointsPerLike=m.pointsPerLike; if(m.pointsPerCoin) CFG.pointsPerCoin=m.pointsPerCoin; if(m.pointsPerShare) CFG.pointsPerShare=m.pointsPerShare; if(m.pointsPerGift) CFG.pointsPerGift=m.pointsPerGift; }
@@ -769,6 +890,7 @@ function connect(){
     else if (m.t==='join') onJoin(m.id);
     else if (m.t==='share') onShare(m.id, m.name);
     else if (m.t==='cmd' && m.cmd==='audio') { AU.set(m.audio); if (m.test) { AU.whistle(1); setTimeout(()=>AU.cheer(100), 500); } }
+    else if (m.t==='cmd' && m.cmd==='music') AU.music(m.music);
     else if (m.t==='cmd' && m.cmd==='clubs') setClubs(m.clubs);
     else if (m.t==='cmd') cmd(m.cmd, m.sec, m.min);
   };

@@ -29,6 +29,22 @@
   .test button{font-size:15px;padding:10px 14px;background:#6c4cff}
   .test input{font:inherit;padding:9px;border-radius:10px;border:1px solid #555;background:#111;color:#fff;flex:1;min-width:120px}
   .hint{color:#9fb3a8;font-size:14px;margin-top:8px;line-height:1.6}
+  #mCard .np{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+  #mCard .np .t{flex:1;min-width:180px} #mCard .np .t b{font-size:19px;display:block} #mCard .np .t small{color:#9fb3a8;font-size:14px}
+  #mCard .tb{display:flex;gap:8px} #mCard .tb button{font-size:22px;padding:10px 16px;background:#ffffff1a;min-width:58px}
+  #mCard .tb button#mPlay{background:#1f9d55} #mCard .tb button#mPlay.playing{background:#c0392b}
+  #mCard .prog{height:8px;background:#ffffff1f;border-radius:6px;margin-top:12px;overflow:hidden;cursor:default}
+  #mCard .prog div{height:100%;width:0;background:#ffd34d;transition:width .5s linear}
+  #mCard .ptime{display:flex;justify-content:space-between;color:#9fb3a8;font-size:13px;margin-top:4px;direction:ltr}
+  #mCard .opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+  #mCard .opts button{font-size:15px;padding:9px 13px;background:#ffffff14;font-weight:700}
+  #mCard .opts button.on{background:#ffd34d;color:#111}
+  #mCard .tl{margin-top:12px;display:flex;flex-direction:column;gap:6px}
+  #mCard .tr{display:flex;align-items:center;gap:10px;background:#ffffff0d;border-radius:10px;padding:8px 12px;cursor:pointer;font-size:16px;border:1px solid transparent}
+  #mCard .tr:hover{background:#ffffff18} #mCard .tr.cur{border-color:#ffd34d;background:#ffd34d1c}
+  #mCard .tr i{font-style:normal;width:26px;color:#9fb3a8;text-align:center} #mCard .tr span{flex:1} #mCard .tr small{color:#9fb3a8}
+  #mCard .tr button{font-size:14px;padding:6px 10px;background:#6c4cff}
+  #mCard .alert{display:none;margin-top:10px;background:#ffb02e26;border:1px solid #ffb02e88;color:#ffe2b3;border-radius:10px;padding:8px 12px;font-size:15px}
   code{background:#000;padding:2px 6px;border-radius:6px;direction:ltr;display:inline-block}
 </style>
 </head>
@@ -105,10 +121,32 @@
     <label><input type="checkbox" id="aSfx" checked> 📣 المؤثرات (صافرة، هدايا، احتفال)</label>
   </div>
   <div style="display:flex;gap:12px;align-items:center;margin-top:12px;font-size:17px">
-    🔉 الصوت <input type="range" id="aVol" min="0" max="100" value="80" style="flex:1"> <span id="aVolTxt">80%</span>
+    🔉 الصوت الكلي <input type="range" id="aVol" min="0" max="100" value="80" style="flex:1"> <span id="aVolTxt">80%</span>
     <button id="aTest" style="font-size:15px;padding:8px 14px;background:#2d6cdf">🔔 اختبار</button>
   </div>
   <div class="hint">على الجوال لازم تلمس شاشة اللعبة مرة وحدة عشان يشتغل الصوت (الجوالات تمنع الصوت التلقائي).</div>
+</div>
+
+<div class="card" id="mCard">
+  <b>🎵 الأغاني</b> <span style="color:#9fb3a8;font-size:14px">(تشتغل من شاشة اللعبة على الجوال — موسيقى مجانية من Pixabay)</span>
+  <div class="alert" id="mAlert">📱 المس شاشة اللعبة على الجوال مرة وحدة عشان تبدأ الأغنية (الجوال يمنع الصوت التلقائي).</div>
+  <div class="np">
+    <div class="tb"><button id="mPrev" title="السابق">⏮</button><button id="mPlay" title="تشغيل / إيقاف">▶</button><button id="mNext" title="التالي">⏭</button></div>
+    <div class="t"><b id="mTitle">—</b><small id="mArtist">لا توجد شاشة لعبة متصلة</small></div>
+  </div>
+  <div class="prog"><div id="mBar"></div></div>
+  <div class="ptime"><span id="mPos">0:00</span><span id="mDur">0:00</span></div>
+  <div style="display:flex;gap:12px;align-items:center;margin-top:12px;font-size:17px">
+    🎚 صوت الأغاني <input type="range" id="mVol" min="0" max="100" value="70" style="flex:1"> <span id="mVolTxt">70%</span>
+  </div>
+  <div class="opts">
+    <button id="mShuffle">🔀 عشوائي</button>
+    <button id="mRepeat">🔁 تكرار القائمة</button>
+    <button id="mDuck">📉 خفض الأغنية مع الصافرة والهدايا</button>
+    <button id="mWin">🏆 أغنية الفوز عند إقفال الجولة</button>
+  </div>
+  <div class="tl" id="mList"></div>
+  <div class="hint">الصوت الكلي (فوق) يتحكم في كل شي. الأغاني لها صوت مستقل عن طبول الألتراس والمؤثرات.</div>
 </div>
 
 <div class="card"><table id="tbl"></table></div>
@@ -145,6 +183,7 @@ function connect(){
     else if (m.t==='displays'){ dot($('dDisp'), m.count? 'ok':'bad'); $('tDisp').textContent = m.count ? `شاشة اللعبة مفتوحة (${m.count})` : 'شاشة اللعبة غير مفتوحة!'; }
     else if (m.t==='state'){ state = m; draw(); syncClubs(); }
     else if (m.t==='audio'){ const a=m.audio; $('aMusic').checked=a.music; $('aCrowd').checked=a.crowd; $('aSfx').checked=a.sfx; $('aVol').value=Math.round(a.vol*100); $('aVolTxt').textContent=$('aVol').value+'%'; }
+    else if (m.t==='music'){ mApply(m.s); }
     else if (m.t==='viewers'){ $('viewers').textContent = m.count.toLocaleString('en'); }
   };
   ws.onclose = () => { dot($('dTik'),'bad'); $('tTik').textContent='السيرفر مقفل — شغّل start.bat'; setTimeout(connect, 3000); };
@@ -227,6 +266,48 @@ $('applyClubs').onclick = () => {
   send({t:'cmd', cmd:'clubs', clubs:list}); clubsTouched = 0; $('clubsMsg').textContent = '✅ تم — الشاشة تعرض الأندية المختارة';
 };
 const syncClubs = () => { if (!state || !state.active || Date.now() - clubsTouched < 60000 && clubsTouched) return; checks().forEach(c => c.checked = state.active.includes(+c.value)); };
+// ---- الأغاني
+let TR = [], MS = { idx:0, playing:false, vol:0.7, shuffle:false, repeat:'all', duck:true, win:true, winActive:false, blocked:false, pos:0, dur:0, ready:false }, mAt = 0, mVolTouched = 0;
+const mm = t => { t = Math.max(0, t|0); return Math.floor(t/60) + ':' + String(t%60).padStart(2,'0'); };
+const sendM = o => send({t:'cmd', cmd:'music', music:o});
+fetch('music/list.json', {cache:'no-store'}).then(r=>r.json()).then(l => { TR = l; mList(); mDraw(); }).catch(()=>{});
+function mList(){
+  $('mList').innerHTML = TR.map((t,i)=> t.kind==='win'
+    ? `<div class="tr win" data-i="${i}"><i>🏆</i><span>${t.title}<br><small>${t.artist} — أغنية الفوز</small></span><button data-a="testwin">▶ جرّبها</button></div>`
+    : `<div class="tr" data-i="${i}"><i>${i+1}</i><span>${t.title}<br><small>${t.artist}</small></span></div>`).join('');
+  document.querySelectorAll('#mList .tr').forEach(r => r.onclick = e => {
+    if (e.target.dataset.a === 'testwin') { sendM({action: MS.winActive ? 'stopwin' : 'testwin'}); return; }
+    if (!r.classList.contains('win')) sendM({action:'select', idx:+r.dataset.i});
+  });
+}
+function mApply(s){ Object.assign(MS, s); mAt = Date.now(); mDraw(); }
+function mDraw(){
+  const t = TR[MS.idx] || {};
+  $('mTitle').textContent = MS.winActive ? '🏆 ' + (MS.title || 'أغنية الفوز') : (MS.title || t.title || '—');
+  $('mArtist').textContent = MS.ready ? ((MS.winActive ? 'أغنية الفوز — ' : '') + (MS.artist || t.artist || '')) : 'لا توجد شاشة لعبة متصلة';
+  $('mPlay').textContent = MS.playing ? '⏸' : '▶'; $('mPlay').classList.toggle('playing', !!MS.playing);
+  $('mAlert').style.display = MS.blocked ? 'block' : 'none';
+  if (Date.now() - mVolTouched > 1500) { $('mVol').value = Math.round(MS.vol*100); $('mVolTxt').textContent = Math.round(MS.vol*100) + '%'; }
+  $('mShuffle').classList.toggle('on', !!MS.shuffle);
+  $('mRepeat').classList.toggle('on', MS.repeat !== 'off');
+  $('mRepeat').textContent = MS.repeat === 'one' ? '🔂 تكرار الأغنية' : MS.repeat === 'off' ? '🔁 بدون تكرار' : '🔁 تكرار القائمة';
+  $('mDuck').classList.toggle('on', !!MS.duck); $('mWin').classList.toggle('on', !!MS.win);
+  document.querySelectorAll('#mList .tr').forEach(r => r.classList.toggle('cur', !MS.winActive && +r.dataset.i === MS.idx || r.classList.contains('win') && MS.winActive));
+  const w = document.querySelector('#mList .tr.win button'); if (w) w.textContent = MS.winActive ? '⏹ إيقاف' : '▶ جرّبها';
+}
+setInterval(() => {                                      // شريط التقدم (نقدّره محليًا بين التحديثات)
+  const pos = MS.playing && !MS.blocked ? MS.pos + (Date.now()-mAt)/1000 : MS.pos;
+  const p = MS.dur ? Math.min(100, pos / MS.dur * 100) : 0;
+  $('mBar').style.width = p + '%'; $('mPos').textContent = mm(pos); $('mDur').textContent = mm(MS.dur);
+}, 500);
+$('mPlay').onclick = () => sendM({action:'toggle'});
+$('mNext').onclick = () => sendM({action:'next'});
+$('mPrev').onclick = () => sendM({action:'prev'});
+$('mVol').oninput = () => { mVolTouched = Date.now(); $('mVolTxt').textContent = $('mVol').value + '%'; sendM({vol:+$('mVol').value/100}); };
+$('mShuffle').onclick = () => sendM({shuffle: !MS.shuffle});
+$('mRepeat').onclick = () => sendM({repeat: {all:'one', one:'off', off:'all'}[MS.repeat] || 'all'});
+$('mDuck').onclick = () => sendM({duck: !MS.duck});
+$('mWin').onclick = () => sendM({win: !MS.win});
 connect();
 </script>
 </body>
