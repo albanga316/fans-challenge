@@ -1,7 +1,65 @@
 [
-  {"id":1,"file":"music/1.mp3","title":"Sport Football","artist":"NastelBom","kind":"play"},
-  {"id":2,"file":"music/2.mp3","title":"Stadium Football Soccer","artist":"YevhenAstafiev","kind":"play"},
-  {"id":3,"file":"music/3.mp3","title":"Sports Background Music Stadium","artist":"alex-morgan","kind":"play"},
-  {"id":4,"file":"music/4.mp3","title":"Action Sport Music","artist":"AlexGrohl","kind":"play"},
-  {"id":5,"file":"music/5.mp3","title":"Champions Victory Winner Music","artist":"MFCC","kind":"win"}
+ {
+  "id": 1,
+  "file": "music/1.mp3",
+  "title": "Sport Football",
+  "artist": "NastelBom",
+  "kind": "play"
+ },
+ {
+  "id": 2,
+  "file": "music/2.mp3",
+  "title": "Stadium Football Soccer",
+  "artist": "YevhenAstafiev",
+  "kind": "play"
+ },
+ {
+  "id": 3,
+  "file": "music/3.mp3",
+  "title": "Sports Background Music Stadium",
+  "artist": "alex-morgan",
+  "kind": "play"
+ },
+ {
+  "id": 4,
+  "file": "music/4.mp3",
+  "title": "Action Sport Music",
+  "artist": "AlexGrohl",
+  "kind": "play"
+ },
+ {
+  "id": 6,
+  "file": "music/6.mp3",
+  "title": "Football World Cup",
+  "artist": "SolarFLEX",
+  "kind": "play"
+ },
+ {
+  "id": 7,
+  "file": "music/7.mp3",
+  "title": "World Cup 2026",
+  "artist": "SolarFLEX",
+  "kind": "play"
+ },
+ {
+  "id": 8,
+  "file": "music/8.mp3",
+  "title": "GOAL! - World Cup Music",
+  "artist": "FASSounds",
+  "kind": "play"
+ },
+ {
+  "id": 9,
+  "file": "music/9.mp3",
+  "title": "Football World Cup Music",
+  "artist": "MFCC",
+  "kind": "play"
+ },
+ {
+  "id": 5,
+  "file": "music/5.mp3",
+  "title": "Champions Victory Winner Music",
+  "artist": "MFCC",
+  "kind": "win"
+ }
 ]
