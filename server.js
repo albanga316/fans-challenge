@@ -41,7 +41,7 @@ wss.on('connection', (ws, req) => {
   const role = new URL(req.url, 'http://x').searchParams.get('role');
   if (role === 'display') {
     displays.add(ws);
-    ws.send(JSON.stringify({ t: 'config', pointsPerLike: cfg.pointsPerLike || 1, pointsPerCoin: cfg.pointsPerCoin || 5, pointsPerShare: cfg.pointsPerShare || 100 }));
+    ws.send(JSON.stringify({ t: 'config', pointsPerLike: cfg.pointsPerLike || 1, pointsPerCoin: cfg.pointsPerCoin || 5, pointsPerShare: cfg.pointsPerShare || 100, pointsPerGift: cfg.pointsPerGift || 500 }));
     if (lastAudio) ws.send(JSON.stringify({ t: 'cmd', cmd: 'audio', audio: lastAudio }));
     countDisplays();
     ws.on('message', d => { try { const m = JSON.parse(d); if (m.t === 'state') { lastState = m; out(controls, m); } } catch (_) {} });
@@ -91,7 +91,7 @@ async function connectLive() {
     const g = d.gift || d.giftDetails || {};
     if ((g.type ?? g.giftType) === 1 && !d.repeatEnd) return;   // ننتظر نهاية سلسلة الهدايا ونحسبها مرة وحدة
     const coins = (g.diamondCount || d.diamondCount || 1) * (d.repeatCount || 1);
-    out(displays, { t: 'gift', ...who(d.user), coins, giftName: g.name || g.giftName || d.extendedGiftInfo?.name || 'هدية' });
+    out(displays, { t: 'gift', ...who(d.user), coins, count: d.repeatCount || 1, giftName: g.name || g.giftName || d.extendedGiftInfo?.name || 'هدية' });
   });
   conn.on(ControlEvent.DISCONNECTED, () => { status('offline', 'انقطع الاتصال بالبث… إعادة المحاولة'); retry(15); });
   conn.on(ControlEvent.ERROR, e => console.log('خطأ:', e?.message || e));
